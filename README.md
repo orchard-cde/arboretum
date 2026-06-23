@@ -53,8 +53,8 @@ arboretum/
 
 Arboretum tells you **how to deploy** Orchard. It deliberately does not:
 
-- **hold** a live deployment — that's live infrastructure state (lives in `infra`);
-- **build** the images it deploys — those are built by the `trellis` subproject in [`orchard-cde/orchard`](https://github.com/orchard-cde/orchard);
+- **hold** any live deployment or its infrastructure state — templates describe how to deploy, they don't track what you've deployed;
+- **build** the images it deploys — image building is a separate concern in the [Orchard](https://github.com/orchard-cde/orchard) project (which component owns it is still TBD);
 - **automate** the deploy — a future CLI orchestrator (`lumberjack`) will run these templates; for now, every template is usable by hand.
 
 Templates never embed secrets. They take secrets as inputs (variables, env, or a

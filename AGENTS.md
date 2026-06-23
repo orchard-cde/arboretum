@@ -14,10 +14,10 @@ template must be usable **by hand**, with no CLI required.
 
 | Concern | Where it lives instead |
 |---|---|
-| Building the container images templates pull | the `trellis` Gradle subproject in [`orchard-cde/orchard`](https://github.com/orchard-cde/orchard) |
+| Building the container images templates pull | a separate concern in the [`orchard-cde/orchard`](https://github.com/orchard-cde/orchard) project (which component owns it is TBD) |
 | The bootstrap CLI orchestrator that *runs* templates | `lumberjack` (future — not built yet) |
 | App / engine / UI source | the feature repos (`orchard`, `orchard-ui`, …) |
-| Live infrastructure state | `infra` |
+| Live deployment / infrastructure state | not tracked here at all — templates describe *how* to deploy, not *what* is deployed |
 | Secrets of any kind | a secrets manager |
 
 The guardrail: arboretum tells a user **how to deploy**; it never *holds* a live
@@ -29,7 +29,7 @@ deploy. Each of those is a different repo.
 | Belongs | Does not belong |
 |---|---|
 | Deployment templates (OpenTofu, Helm, shell bootstrap) | Image builds, the orchestrator CLI, app source |
-| One deploy guide per template | Live infra state, secrets |
+| One deploy guide per template | Live deployment / infra state, secrets |
 | Root `README.md` routing users to the right template | |
 | Example / sample config (non-secret, placeholders only) | |
 
@@ -58,8 +58,8 @@ Author every template as if the repo were already public:
 
 ## Keeping templates current
 
-Templates reference `trellis` image tags and assume a given Orchard release, so
-they **drift as releases ship**. Reconciliation is a **pull process**, swept on a
+Templates reference released Orchard image tags and assume a given Orchard
+release, so they **drift as releases ship**. Reconciliation is a **pull process**, swept on a
 cadence tied to releases (mirroring `operations/runbooks/website-sync.md`):
 nothing breaks if a sweep is skipped — the next sweep just covers a wider window.
 
@@ -68,9 +68,9 @@ nothing breaks if a sweep is skipped — the next sweep just covers a wider wind
 Orchard uses orchard / gardening terminology throughout (Grove, Seedling, Fruit,
 Trellis, Nursery, …). Rather than duplicate it, see the canonical table in
 [`orchard-cde/orchard/AGENTS.md`](https://github.com/orchard-cde/orchard/blob/main/AGENTS.md).
-Names relevant here: **Trellis** (the Spring Boot server whose image templates
-deploy), **Lumberjack** (the future CLI that will run these templates),
-**Arboretum** (this repo).
+Names relevant here: **Trellis** (the Spring Boot server that templates deploy),
+**Lumberjack** (the future CLI that will run these templates), **Arboretum**
+(this repo).
 
 ## Authoritative design
 
