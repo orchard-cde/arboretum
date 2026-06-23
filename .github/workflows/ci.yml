@@ -1,0 +1,52 @@
+name: CI
+
+# Placeholder CI. There are no templates to validate yet, so this workflow
+# currently just succeeds. When the first template lands under templates/**,
+# replace the no-op step with per-template validation (see TODO below).
+
+on:
+  push:
+    branches: ['**']
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - 'LICENSE'
+      - 'NOTICE'
+      - '.gitignore'
+  pull_request:
+    branches: [main]
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - 'LICENSE'
+      - 'NOTICE'
+      - '.gitignore'
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Validate templates
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0  # v7.0.0
+
+      - name: Placeholder
+        run: echo "No templates to validate yet — scaffold only."
+
+      # TODO: when templates/** exists, validate each template. For OpenTofu:
+      #   - uses: opentofu/setup-opentofu@<pinned-sha>
+      #   - run: tofu fmt -check -recursive templates/
+      #   - run: |
+      #       for dir in templates/opentofu*/; do
+      #         tofu -chdir="$dir" init -backend=false
+      #         tofu -chdir="$dir" validate
+      #       done
+      # And `helm lint` once a Helm chart lands.

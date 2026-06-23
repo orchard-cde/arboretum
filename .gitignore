@@ -1,0 +1,25 @@
+# OpenTofu / Terraform
+.terraform/
+.terraform.lock.hcl
+*.tfstate
+*.tfstate.*
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+.terraformrc
+terraform.rc
+
+# Variable files may contain secrets — never commit them.
+# Example/sample files (*.tfvars.example) are intentionally tracked.
+*.tfvars
+*.tfvars.json
+!*.tfvars.example
+
+# OS / editor noise
+.DS_Store
+*.swp
+.idea/
+.vscode/

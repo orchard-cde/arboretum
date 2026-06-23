@@ -1,0 +1,71 @@
+# Arboretum
+
+> Deploy your own Orchard — a curated collection of deployment templates + guides.
+
+<div align="center">
+
+[![CI](https://img.shields.io/github/actions/workflow/status/orchard-cde/arboretum/ci.yml?branch=main&logo=github&label=CI)](https://github.com/orchard-cde/arboretum/actions/workflows/ci.yml)
+[![GitHub release](https://img.shields.io/github/v/release/orchard-cde/arboretum?logo=github&label=Release)](https://github.com/orchard-cde/arboretum/releases)
+[![License](https://img.shields.io/github/license/orchard-cde/arboretum?logo=apache&label=License)](LICENSE)
+
+</div>
+
+Arboretum is the consumer-facing way to stand up [Orchard](https://github.com/orchard-cde/orchard),
+a cloud development environment (CDE) platform. The metaphor is deliberate: an
+arboretum is a tended collection of trees you walk through and pick from — and
+that's exactly what this repo is. A set of ready-to-use deployment templates,
+each paired with a guide. Pick the one that matches your environment and
+bootstrap from it.
+
+Every template is usable **by hand** — no special CLI required.
+
+## Pick your path
+
+Choose the template that matches where you want to run Orchard:
+
+| Form factor | When to use it | Status |
+|---|---|---|
+| **OpenTofu** | Stand up Orchard as infrastructure-as-code. | 🚧 Coming — the initial template (MVP). |
+| **Helm / Kubernetes** | You already run a cluster. | 🌱 Next. |
+| **Shell bootstrap** | A fresh single VM, no orchestrator. | 🌱 Planned. |
+
+> **Heads up:** templates are still being grown. This repo currently holds the
+> project scaffold; the first template (OpenTofu) lands soon. Watch the repo for
+> the first guide.
+
+## Planned layout
+
+Each template is self-contained — copy one `templates/<form-factor>/` directory,
+read its guide, and deploy without touching the others. This `README.md` is a
+router, not a tutorial: it points you to the guide for your environment.
+
+```
+arboretum/
+├── README.md            # entry point — "pick your path"
+├── templates/
+│   ├── opentofu/        # initial template (MVP)
+│   ├── helm/            # Kubernetes / Helm chart (next)
+│   └── bootstrap/       # shell scripts for a fresh single VM (planned)
+└── guides/              # one guide per template
+```
+
+## Scope
+
+Arboretum tells you **how to deploy** Orchard. It deliberately does not:
+
+- **hold** a live deployment — that's live infrastructure state (lives in `infra`);
+- **build** the images it deploys — those are built by the `trellis` subproject in [`orchard-cde/orchard`](https://github.com/orchard-cde/orchard);
+- **automate** the deploy — a future CLI orchestrator (`lumberjack`) will run these templates; for now, every template is usable by hand.
+
+Templates never embed secrets. They take secrets as inputs (variables, env, or a
+referenced secrets manager), and sample config uses obvious placeholders.
+
+## License
+
+Apache License 2.0 — see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE).
+
+## Contributing
+
+Issues and pull requests are welcome. Templates are authored to public-ready
+standards (Apache-2.0, no secrets, environment-agnostic, OpenTofu over
+Terraform); see [`AGENTS.md`](AGENTS.md) for the authoring standards.

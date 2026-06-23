@@ -1,0 +1,16 @@
+version: 2
+
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    labels:
+      - dependencies
+      - ci
+
+  # Add the `terraform` ecosystem (pointing at templates/opentofu/) once the
+  # first OpenTofu template lands — it manages OpenTofu/Terraform module and
+  # provider version bumps.
