@@ -1,0 +1,76 @@
+---
+- name: Update apt cache
+  apt:
+    update_cache: yes
+    cache_valid_time: 3600
+  when: ansible_pkg_mgr == "apt"
+
+- name: Install system dependencies
+  ansible.builtin.package:
+    name:
+      - curl
+      - unzip
+      - tar
+      - gnupg
+      - ca-certificates
+    state: present
+
+- name: Create orchard group
+  ansible.builtin.group:
+    name: "{{ orchard_user }}"
+    system: yes
+
+- name: Create orchard user
+  ansible.builtin.user:
+    name: "{{ orchard_user }}"
+    group: "{{ orchard_user }}"
+    home: "{{ orchard_home }}"
+    system: yes
+    create_home: yes
+    shell: /usr/sbin/nologin
+
+- name: Create orchard home directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: "{{ orchard_user }}"
+    group: "{{ orchard_user }}"
+    mode: "0755"
+  loop:
+    - "{{ orchard_home }}"
+    - "{{ orchard_home }}/trellis"
+    - "{{ orchard_home }}/canopy"
+
+- name: Add Adoptium GPG key
+  ansible.builtin.apt_key:
+    url: https://packages.adoptium.net/artifactory/api/gpg/key/public
+    state: present
+  when: ansible_pkg_mgr == "apt"
+
+- name: Add Adoptium repository
+  ansible.builtin.apt_repository:
+    repo: "deb https://packages.adoptium.net/artifactory/deb {{ ansible_distribution_release | lower }} main"
+    state: present
+  when: ansible_pkg_mgr == "apt"
+
+- name: Install JDK {{ java_version }}
+  ansible.builtin.package:
+    name: "temurin-{{ java_version }}-jdk"
+    state: present
+
+- name: Add NodeSource GPG key
+  ansible.builtin.apt_key:
+    url: https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key
+    state: present
+  when: ansible_pkg_mgr == "apt"
+
+- name: Add NodeSource repository
+  ansible.builtin.apt_repository:
+    repo: "deb https://deb.nodesource.com/node_20.x nodistro main"
+    state: present
+  when: ansible_pkg_mgr == "apt"
+
+- name: Install Node.js
+  ansible.builtin.package:
+    name: nodejs
+    state: present
