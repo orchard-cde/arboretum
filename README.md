@@ -25,13 +25,13 @@ Choose the template that matches where you want to run Orchard:
 
 | Form factor | When to use it | Status |
 |---|---|---|
+| **Ansible** | You manage infrastructure with Ansible playbooks. | 🚧 The fourth template — ready now. |
 | **OpenTofu** | Stand up Orchard as infrastructure-as-code. | 🚧 Coming — the initial template (MVP). |
 | **Helm / Kubernetes** | You already run a cluster. | 🌱 Next. |
 | **Shell bootstrap** | A fresh single VM, no orchestrator. | 🌱 Planned. |
 
-> **Heads up:** templates are still being grown. This repo currently holds the
-> project scaffold; the first template (OpenTofu) lands soon. Watch the repo for
-> the first guide.
+> **Heads up:** templates are still being grown. The Ansible template is the
+> first ready-to-use template. Watch the repo for more.
 
 ## Planned layout
 
@@ -43,6 +43,7 @@ router, not a tutorial: it points you to the guide for your environment.
 arboretum/
 ├── README.md            # entry point — "pick your path"
 ├── templates/
+│   ├── ansible/         # Ansible playbooks (ready now)
 │   ├── opentofu/        # initial template (MVP)
 │   ├── helm/            # Kubernetes / Helm chart (next)
 │   └── bootstrap/       # shell scripts for a fresh single VM (planned)
