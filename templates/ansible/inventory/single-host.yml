@@ -2,6 +2,4 @@
 all:
   hosts:
     orchard-host:
-      ansible_host: "{{ ansible_host | default('localhost') }}"
-  vars:
-    ansible_user: "{{ ansible_user | default('root') }}"
+      ansible_host: localhost
