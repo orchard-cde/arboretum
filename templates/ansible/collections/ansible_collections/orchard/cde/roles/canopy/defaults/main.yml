@@ -6,4 +6,5 @@ canopy_tls_cert: ""
 canopy_tls_key: ""
 orchard_home: /opt/orchard
 orchard_user: orchard
+node_path: /usr/bin/node
 orchard_release_base_url: https://github.com/orchard-cde/orchard/releases/download
