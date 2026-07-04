@@ -1,0 +1,15 @@
+---
+trellis:
+  hosts:
+    trellis-node-1:
+      ansible_host: 10.0.0.1
+      ansible_user: ubuntu
+canopy:
+  hosts:
+    canopy-node-1:
+      ansible_host: 10.0.0.2
+      ansible_user: ubuntu
+orchard:
+  children:
+    trellis: {}
+    canopy: {}
