@@ -4,7 +4,6 @@
     url: "{{ orchard_release_base_url }}/{{ canopy_version }}/canopy-{{ canopy_version }}-linux-x86_64.tar.gz"
     dest: "/tmp/canopy-{{ canopy_version }}.tar.gz"
     mode: "0644"
-  register: canopy_download
 
 - name: Extract Canopy bundle
   ansible.builtin.unarchive:
@@ -14,13 +13,12 @@
     owner: "{{ orchard_user }}"
     group: "{{ orchard_user }}"
     mode: "0755"
-  when: canopy_download.changed
+    creates: "{{ orchard_home }}/canopy/server.js"
 
 - name: Install Canopy npm dependencies
   community.general.npm:
     path: "{{ orchard_home }}/canopy"
     production: yes
-  when: canopy_download.changed
 
 - name: Deploy Canopy environment file
   ansible.builtin.template:

@@ -4,7 +4,6 @@
     url: "{{ orchard_release_base_url }}/{{ trellis_version }}/trellis-{{ trellis_version }}-linux-x86_64.tar.gz"
     dest: "/tmp/trellis-{{ trellis_version }}.tar.gz"
     mode: "0644"
-  register: trellis_download
 
 - name: Extract Trellis tarball
   ansible.builtin.unarchive:
@@ -14,7 +13,7 @@
     owner: "{{ orchard_user }}"
     group: "{{ orchard_user }}"
     mode: "0755"
-  when: trellis_download.changed
+    creates: "{{ orchard_home }}/trellis/trellis"
 
 - name: Ensure trellis binary is executable
   ansible.builtin.file:
