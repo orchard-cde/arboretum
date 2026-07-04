@@ -1,0 +1,17 @@
+[Unit]
+Description=Orchard Canopy UI
+After=network.target
+
+[Service]
+Type=simple
+User={{ orchard_user }}
+Group={{ orchard_user }}
+WorkingDirectory={{ orchard_home }}/canopy
+EnvironmentFile={{ orchard_home }}/canopy/canopy.env
+ExecStart=/usr/bin/node {{ orchard_home }}/canopy/server.js
+Restart=on-failure
+RestartSec=5
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target
