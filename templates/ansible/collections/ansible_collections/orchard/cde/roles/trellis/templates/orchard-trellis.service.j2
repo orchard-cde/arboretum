@@ -1,0 +1,17 @@
+[Unit]
+Description=Orchard Trellis Server
+After=network.target
+
+[Service]
+Type=simple
+User={{ orchard_user }}
+Group={{ orchard_user }}
+WorkingDirectory={{ orchard_home }}/trellis
+EnvironmentFile={{ orchard_home }}/trellis/trellis.env
+ExecStart={{ orchard_home }}/trellis/trellis
+Restart=on-failure
+RestartSec=5
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

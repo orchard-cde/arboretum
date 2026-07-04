@@ -1,0 +1,10 @@
+---
+canopy_version: v0.1.0
+canopy_port: 3000
+canopy_api_url: http://127.0.0.1:8080
+canopy_tls_cert: ""
+canopy_tls_key: ""
+orchard_home: /opt/orchard
+orchard_user: orchard
+node_path: /usr/bin/node
+orchard_release_base_url: https://github.com/orchard-cde/orchard/releases/download

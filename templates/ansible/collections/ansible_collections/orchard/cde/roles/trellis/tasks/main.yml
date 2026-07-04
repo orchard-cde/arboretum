@@ -1,0 +1,56 @@
+---
+- name: Download Trellis binary tarball
+  ansible.builtin.get_url:
+    url: "{{ orchard_release_base_url }}/{{ trellis_version }}/trellis-{{ trellis_version }}-linux-x86_64.tar.gz"
+    dest: "/tmp/trellis-{{ trellis_version }}.tar.gz"
+    mode: "0644"
+
+- name: Extract Trellis tarball
+  ansible.builtin.unarchive:
+    src: "/tmp/trellis-{{ trellis_version }}.tar.gz"
+    dest: "{{ orchard_home }}/trellis/"
+    remote_src: yes
+    owner: "{{ orchard_user }}"
+    group: "{{ orchard_user }}"
+    mode: "0755"
+    creates: "{{ orchard_home }}/trellis/trellis"
+
+- name: Ensure trellis binary is executable
+  ansible.builtin.file:
+    path: "{{ orchard_home }}/trellis/trellis"
+    owner: "{{ orchard_user }}"
+    group: "{{ orchard_user }}"
+    mode: "0755"
+
+- name: Deploy Trellis environment file
+  ansible.builtin.template:
+    src: trellis.env.j2
+    dest: "{{ orchard_home }}/trellis/trellis.env"
+    owner: "{{ orchard_user }}"
+    group: "{{ orchard_user }}"
+    mode: "0600"
+  notify: restart orchard-trellis
+
+- name: Deploy Trellis systemd unit
+  ansible.builtin.template:
+    src: orchard-trellis.service.j2
+    dest: /etc/systemd/system/orchard-trellis.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: restart orchard-trellis
+
+- name: Enable and start Trellis service
+  ansible.builtin.systemd:
+    name: orchard-trellis
+    enabled: yes
+    state: started
+
+- name: Wait for Trellis health endpoint
+  ansible.builtin.uri:
+    url: "{{ 'https' if trellis_tls_cert else 'http' }}://127.0.0.1:{{ trellis_port }}/actuator/health"
+    validate_certs: no
+  register: result
+  until: result.status == 200
+  retries: 12
+  delay: 5

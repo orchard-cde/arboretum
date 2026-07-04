@@ -1,0 +1,6 @@
+---
+orchard_user: orchard
+orchard_home: /opt/orchard
+orchard_release_base_url: https://github.com/orchard-cde/orchard/releases/download
+java_version: "21"
+nodejs_version: "20.x"

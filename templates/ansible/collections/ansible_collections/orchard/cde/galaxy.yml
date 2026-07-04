@@ -1,0 +1,19 @@
+---
+namespace: orchard
+name: cde
+version: 0.1.0
+readme: README.md
+authors:
+  - Orchard Authors
+description: Deploy Orchard CDE via Ansible
+license:
+  - Apache-2.0
+tags:
+  - orchard
+  - cde
+  - infrastructure
+dependencies:
+  community.general: ">=8.0.0"
+repository: https://github.com/orchard-cde/arboretum
+documentation: https://github.com/orchard-cde/arboretum/tree/main/templates/ansible
+issues: https://github.com/orchard-cde/arboretum/issues
