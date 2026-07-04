@@ -41,11 +41,6 @@
     mode: "0644"
   notify: restart orchard-trellis
 
-- name: Reload systemd
-  ansible.builtin.systemd:
-    daemon_reload: yes
-  when: trellis_download.changed
-
 - name: Enable and start Trellis service
   ansible.builtin.systemd:
     name: orchard-trellis
@@ -54,7 +49,8 @@
 
 - name: Wait for Trellis health endpoint
   ansible.builtin.uri:
-    url: "http://127.0.0.1:{{ trellis_port }}/actuator/health"
+    url: "{{ 'https' if trellis_tls_cert else 'http' }}://127.0.0.1:{{ trellis_port }}/actuator/health"
+    validate_certs: no
   register: result
   until: result.status == 200
   retries: 12
