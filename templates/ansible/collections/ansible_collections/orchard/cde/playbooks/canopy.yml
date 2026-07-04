@@ -1,0 +1,9 @@
+---
+- name: Deploy Canopy
+  hosts: all
+  gather_facts: yes
+  roles:
+    - role: common
+      tags: [common]
+    - role: canopy
+      tags: [canopy]
