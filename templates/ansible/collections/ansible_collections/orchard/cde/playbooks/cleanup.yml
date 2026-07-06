@@ -38,6 +38,11 @@
         path: "{{ orchard_home | default('/opt/orchard') }}"
         state: absent
 
+    - name: Kill any remaining orchard user processes
+      ansible.builtin.command:
+        cmd: pkill -u {{ orchard_user | default('orchard') }}
+      ignore_errors: yes
+
     - name: Remove Orchard user
       ansible.builtin.user:
         name: "{{ orchard_user | default('orchard') }}"
