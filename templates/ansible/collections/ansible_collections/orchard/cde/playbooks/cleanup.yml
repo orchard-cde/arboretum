@@ -1,5 +1,5 @@
 ---
-- name: Clean up Orchard deployment
+- name: Stop Trellis service
   hosts: trellis
   gather_facts: yes
   become: yes
@@ -12,6 +12,25 @@
         enabled: no
       ignore_errors: yes
 
+- name: Stop Canopy service
+  hosts: canopy
+  gather_facts: yes
+  become: yes
+
+  tasks:
+    - name: Stop and disable orchard-canopy
+      ansible.builtin.systemd:
+        name: orchard-canopy
+        state: stopped
+        enabled: no
+      ignore_errors: yes
+
+- name: Remove Orchard systemd units and data
+  hosts: trellis
+  gather_facts: yes
+  become: yes
+
+  tasks:
     - name: Remove orchard-trellis systemd unit
       ansible.builtin.file:
         path: /etc/systemd/system/orchard-trellis.service
@@ -38,43 +57,39 @@
         path: "{{ orchard_home | default('/opt/orchard') }}"
         state: absent
 
-    - name: Kill any remaining orchard user processes
-      ansible.builtin.command:
-        cmd: pkill -u {{ orchard_user | default('orchard') }}
-      ignore_errors: yes
-
-    - name: Remove Orchard user
-      ansible.builtin.user:
-        name: "{{ orchard_user | default('orchard') }}"
-        state: absent
-        remove: yes
-
-    - name: Remove Orchard group
-      ansible.builtin.group:
-        name: "{{ orchard_user | default('orchard') }}"
-        state: absent
-
-    - name: Reload systemd daemon
-      ansible.builtin.systemd:
-        daemon_reload: yes
-
-- name: Clean up Canopy
+- name: Remove Canopy systemd unit
   hosts: canopy
   gather_facts: yes
   become: yes
 
   tasks:
-    - name: Stop and disable orchard-canopy
-      ansible.builtin.systemd:
-        name: orchard-canopy
-        state: stopped
-        enabled: no
-      ignore_errors: yes
-
     - name: Remove orchard-canopy systemd unit
       ansible.builtin.file:
         path: /etc/systemd/system/orchard-canopy.service
         state: absent
+
+- name: Remove Orchard user and group
+  hosts: all
+  gather_facts: yes
+  become: yes
+
+  tasks:
+    - name: Remove Orchard user
+      ansible.builtin.user:
+        name: "{{ orchard_user | default('orchard') }}"
+        state: absent
+        remove: yes
+      ignore_errors: yes
+
+    - name: Remove Orchard group
+      ansible.builtin.group:
+        name: "{{ orchard_user | default('orchard') }}"
+        state: absent
+      ignore_errors: yes
+
+    - name: Reload systemd daemon
+      ansible.builtin.systemd:
+        daemon_reload: yes
 
 - name: Clean up proxy
   hosts: proxy
