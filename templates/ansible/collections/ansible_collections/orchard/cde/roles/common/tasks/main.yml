@@ -41,15 +41,23 @@
     - "{{ orchard_home }}/trellis"
     - "{{ orchard_home }}/canopy"
 
-- name: Add Adoptium GPG key
-  ansible.builtin.apt_key:
+- name: Create apt keyrings directory
+  ansible.builtin.file:
+    path: /etc/apt/keyrings
+    state: directory
+    mode: "0755"
+  when: ansible_pkg_mgr == "apt"
+
+- name: Download Adoptium GPG key
+  ansible.builtin.get_url:
     url: https://packages.adoptium.net/artifactory/api/gpg/key/public
-    state: present
+    dest: /etc/apt/keyrings/adoptium.asc
+    mode: "0644"
   when: ansible_pkg_mgr == "apt"
 
 - name: Add Adoptium repository
   ansible.builtin.apt_repository:
-    repo: "deb https://packages.adoptium.net/artifactory/deb {{ ansible_distribution_release | lower }} main"
+    repo: "deb [signed-by=/etc/apt/keyrings/adoptium.asc] https://packages.adoptium.net/artifactory/deb {{ ansible_distribution_release | lower }} main"
     state: present
   when: ansible_pkg_mgr == "apt"
 
@@ -59,20 +67,3 @@
     state: present
   when: ansible_pkg_mgr == "apt"
 
-- name: Add NodeSource GPG key
-  ansible.builtin.apt_key:
-    url: https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key
-    state: present
-  when: ansible_pkg_mgr == "apt"
-
-- name: Add NodeSource repository
-  ansible.builtin.apt_repository:
-    repo: "deb https://deb.nodesource.com/node_{{ nodejs_version }} nodistro main"
-    state: present
-  when: ansible_pkg_mgr == "apt"
-
-- name: Install Node.js
-  ansible.builtin.package:
-    name: nodejs
-    state: present
-  when: ansible_pkg_mgr == "apt"

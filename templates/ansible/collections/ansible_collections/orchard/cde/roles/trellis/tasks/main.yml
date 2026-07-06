@@ -1,23 +1,23 @@
 ---
 - name: Download Trellis binary tarball
   ansible.builtin.get_url:
-    url: "{{ orchard_release_base_url }}/{{ trellis_version }}/trellis-{{ trellis_version }}-linux-x86_64.tar.gz"
-    dest: "/tmp/trellis-{{ trellis_version }}.tar.gz"
+    url: "{{ orchard_release_base_url }}/{{ trellis_version }}/orchard-server-linux-{{ orchard_arch_map[ansible_architecture] | default(ansible_architecture) }}.tar.gz"
+    dest: "/tmp/orchard-server-{{ trellis_version }}.tar.gz"
     mode: "0644"
 
 - name: Extract Trellis tarball
   ansible.builtin.unarchive:
-    src: "/tmp/trellis-{{ trellis_version }}.tar.gz"
+    src: "/tmp/orchard-server-{{ trellis_version }}.tar.gz"
     dest: "{{ orchard_home }}/trellis/"
     remote_src: yes
     owner: "{{ orchard_user }}"
     group: "{{ orchard_user }}"
     mode: "0755"
-    creates: "{{ orchard_home }}/trellis/trellis"
+    creates: "{{ orchard_home }}/trellis/orchard-server"
 
-- name: Ensure trellis binary is executable
+- name: Ensure orchard-server binary is executable
   ansible.builtin.file:
-    path: "{{ orchard_home }}/trellis/trellis"
+    path: "{{ orchard_home }}/trellis/orchard-server"
     owner: "{{ orchard_user }}"
     group: "{{ orchard_user }}"
     mode: "0755"

@@ -4,9 +4,10 @@ Deploy [Orchard](https://github.com/orchard-cde/orchard) using Ansible.
 
 ## Prerequisites
 
-- Ansible 8+ (community.general collection)
+- Ansible 8+ (community.general + community.postgresql collections)
 - A target host running Ubuntu 22.04+ / Debian 12+
 - Root or sudo access on the target
+- PostgreSQL is installed and configured automatically by the `postgres` role
 
 ## Quick start (single host)
 
@@ -18,12 +19,18 @@ ansible-playbook collections/ansible_collections/orchard/cde/playbooks/site.yml
 ## Variables
 
 | Variable | Default | Description |
-|---|---|---|
-| `trellis_version` | `v0.1.0` | Orchard release tag for Trellis |
+|---|---|---|---|
+| `trellis_version` | `v0.2.0` | Orchard release tag for Trellis |
 | `trellis_port` | `8080` | Trellis server port |
-| `canopy_version` | `v0.1.0` | Orchard release tag for Canopy |
+| `trellis_db_url` | `jdbc:postgresql://localhost:5432/orchard` | Trellis database JDBC URL |
+| `trellis_db_user` | `orchard` | Trellis database user |
+| `trellis_db_password` | `CHANGEME` | Trellis database password |
+| `canopy_version` | `v0.2.0` | Orchard release tag for Canopy |
 | `canopy_port` | `3000` | Canopy UI port |
 | `canopy_api_url` | `http://127.0.0.1/api` | API base URL Canopy calls (routed through the proxy) |
+| `postgres_db_name` | `orchard` | PostgreSQL database name |
+| `postgres_db_user` | `orchard` | PostgreSQL user name |
+| `postgres_db_password` | `CHANGEME` | PostgreSQL user password |
 | `orchard_user` | `orchard` | System user for Orchard processes |
 | `orchard_home` | `/opt/orchard` | Installation directory |
 | `proxy_backends` | see below | List of `{name, path, upstream}` backend services fronted by the proxy |

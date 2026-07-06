@@ -1,24 +1,26 @@
 ---
-- name: Download Canopy bundle
+- name: Download Canopy binary tarball
   ansible.builtin.get_url:
-    url: "{{ orchard_release_base_url }}/{{ canopy_version }}/canopy-{{ canopy_version }}-linux-x86_64.tar.gz"
-    dest: "/tmp/canopy-{{ canopy_version }}.tar.gz"
+    url: "{{ canopy_release_base_url }}/{{ canopy_version }}/orchard-ui-backend-linux-{{ orchard_arch_map[ansible_architecture] | default(ansible_architecture) }}.tar.gz"
+    dest: "/tmp/orchard-ui-backend-{{ canopy_version }}.tar.gz"
     mode: "0644"
 
-- name: Extract Canopy bundle
+- name: Extract Canopy tarball
   ansible.builtin.unarchive:
-    src: "/tmp/canopy-{{ canopy_version }}.tar.gz"
+    src: "/tmp/orchard-ui-backend-{{ canopy_version }}.tar.gz"
     dest: "{{ orchard_home }}/canopy/"
     remote_src: yes
     owner: "{{ orchard_user }}"
     group: "{{ orchard_user }}"
     mode: "0755"
-    creates: "{{ orchard_home }}/canopy/server.js"
+    creates: "{{ orchard_home }}/canopy/orchard-ui-backend"
 
-- name: Install Canopy npm dependencies
-  community.general.npm:
-    path: "{{ orchard_home }}/canopy"
-    production: yes
+- name: Ensure orchard-ui-backend binary is executable
+  ansible.builtin.file:
+    path: "{{ orchard_home }}/canopy/orchard-ui-backend"
+    owner: "{{ orchard_user }}"
+    group: "{{ orchard_user }}"
+    mode: "0755"
 
 - name: Deploy Canopy environment file
   ansible.builtin.template:

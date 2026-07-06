@@ -1,5 +1,5 @@
 ---
-trellis_version: v0.1.0
+trellis_version: v0.2.0
 trellis_port: 8080
 trellis_db_url: jdbc:postgresql://localhost:5432/orchard
 trellis_db_user: orchard
@@ -9,3 +9,6 @@ trellis_tls_key: ""
 orchard_home: /opt/orchard
 orchard_user: orchard
 orchard_release_base_url: https://github.com/orchard-cde/orchard/releases/download
+orchard_arch_map:
+  x86_64: amd64
+  aarch64: arm64

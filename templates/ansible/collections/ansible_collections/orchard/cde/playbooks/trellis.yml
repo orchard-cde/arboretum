@@ -2,8 +2,11 @@
 - name: Deploy Trellis
   hosts: trellis
   gather_facts: yes
+  become: yes
   roles:
     - role: common
       tags: [common]
+    - role: postgres
+      tags: [postgres]
     - role: trellis
       tags: [trellis]

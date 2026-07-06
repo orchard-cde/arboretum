@@ -1,10 +1,12 @@
 ---
-canopy_version: v0.1.0
+canopy_version: v0.2.0
 canopy_port: 3000
 canopy_api_url: http://127.0.0.1/api
 canopy_tls_cert: ""
 canopy_tls_key: ""
 orchard_home: /opt/orchard
 orchard_user: orchard
-node_path: /usr/bin/node
-orchard_release_base_url: https://github.com/orchard-cde/orchard/releases/download
+canopy_release_base_url: https://github.com/orchard-cde/orchard-ui/releases/download
+orchard_arch_map:
+  x86_64: amd64
+  aarch64: arm64
