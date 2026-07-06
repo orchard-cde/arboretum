@@ -3,3 +3,13 @@ all:
   hosts:
     orchard-host:
       ansible_host: localhost
+  children:
+    trellis:
+      hosts:
+        orchard-host: {}
+    canopy:
+      hosts:
+        orchard-host: {}
+    proxy:
+      hosts:
+        orchard-host: {}

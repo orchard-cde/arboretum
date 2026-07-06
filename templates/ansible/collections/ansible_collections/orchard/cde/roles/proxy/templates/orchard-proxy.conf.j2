@@ -1,0 +1,19 @@
+server {
+    listen {{ proxy_http_port }};
+{% if proxy_tls_cert %}
+    listen {{ proxy_https_port }} ssl;
+    ssl_certificate {{ proxy_tls_cert }};
+    ssl_certificate_key {{ proxy_tls_key }};
+{% endif %}
+    server_name {{ proxy_server_name }};
+
+{% for backend in proxy_backends %}
+    location {{ backend.path }} {
+        proxy_pass http://{{ backend.upstream }}/;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+{% endfor %}
+}

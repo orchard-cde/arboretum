@@ -1,11 +1,4 @@
 ---
-- name: Deploy full Orchard stack
-  hosts: all
-  gather_facts: yes
-  roles:
-    - role: common
-      tags: [common]
-    - role: trellis
-      tags: [trellis]
-    - role: canopy
-      tags: [canopy]
+- ansible.builtin.import_playbook: trellis.yml
+- ansible.builtin.import_playbook: canopy.yml
+- ansible.builtin.import_playbook: proxy.yml

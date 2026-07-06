@@ -1,6 +1,6 @@
 ---
 - name: Deploy Trellis
-  hosts: all
+  hosts: trellis
   gather_facts: yes
   roles:
     - role: common

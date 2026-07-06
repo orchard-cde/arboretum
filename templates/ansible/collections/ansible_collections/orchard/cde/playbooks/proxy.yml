@@ -1,0 +1,9 @@
+---
+- name: Deploy Orchard proxy
+  hosts: proxy
+  gather_facts: yes
+  roles:
+    - role: common
+      tags: [common]
+    - role: proxy
+      tags: [proxy]

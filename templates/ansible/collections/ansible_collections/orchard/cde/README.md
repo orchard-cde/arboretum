@@ -23,15 +23,34 @@ ansible-playbook collections/ansible_collections/orchard/cde/playbooks/site.yml
 | `trellis_port` | `8080` | Trellis server port |
 | `canopy_version` | `v0.1.0` | Orchard release tag for Canopy |
 | `canopy_port` | `3000` | Canopy UI port |
-| `canopy_api_url` | `http://127.0.0.1:8080` | Trellis API base URL |
+| `canopy_api_url` | `http://127.0.0.1/api` | API base URL Canopy calls (routed through the proxy) |
 | `orchard_user` | `orchard` | System user for Orchard processes |
 | `orchard_home` | `/opt/orchard` | Installation directory |
+| `proxy_backends` | see below | List of `{name, path, upstream}` backend services fronted by the proxy |
+| `proxy_tls_cert` / `proxy_tls_key` | `""` | Optional TLS cert/key paths for the proxy |
 
 Override any variable with `--extra-vars`:
 
 ```sh
 ansible-playbook ... --extra-vars "trellis_port=9090 trellis_version=v0.2.0"
 ```
+
+## Reverse proxy
+
+A dedicated `proxy` role (nginx) always sits in front of backend services —
+today that's Trellis, and any future service (e.g. `auth`) joins the same
+gateway. Canopy is the one exception: it's the UI's direct entry point, so it
+is not proxied. This keeps a single, stable address for the API layer
+regardless of topology — Canopy's `canopy_api_url` talks to the proxy, not
+straight to Trellis, so it's just another API consumer like any external
+client.
+
+On single-host deployments this is transparent: the proxy listens on
+`127.0.0.1:80` and forwards `/api/` to Trellis on the same box. On multi-host
+deployments, override `proxy_backends` for the `proxy` group so its
+`upstream` entries point at the real backend hosts instead of `127.0.0.1`
+(see `inventory/multi-host.yml.example`), and point `canopy_api_url` at the
+proxy node's address.
 
 ## Multi-host deployment
 
@@ -55,6 +74,12 @@ Deploy only Canopy:
 
 ```sh
 ansible-playbook collections/ansible_collections/orchard/cde/playbooks/canopy.yml
+```
+
+Deploy only the proxy:
+
+```sh
+ansible-playbook collections/ansible_collections/orchard/cde/playbooks/proxy.yml
 ```
 
 ## Secrets

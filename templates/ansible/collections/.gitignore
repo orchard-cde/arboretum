@@ -1,0 +1,4 @@
+# Collections installed via `ansible-galaxy collection install -r requirements.yml`.
+# Only the orchard.cde collection authored in this repo is tracked.
+ansible_collections/community/
+ansible_collections/community.general-*.info/

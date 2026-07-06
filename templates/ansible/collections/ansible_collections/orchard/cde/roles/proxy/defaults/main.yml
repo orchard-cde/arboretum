@@ -1,0 +1,10 @@
+---
+proxy_http_port: 80
+proxy_https_port: 443
+proxy_server_name: _
+proxy_tls_cert: ""
+proxy_tls_key: ""
+proxy_backends:
+  - name: trellis
+    path: /api/
+    upstream: "127.0.0.1:{{ trellis_port | default(8080) }}"

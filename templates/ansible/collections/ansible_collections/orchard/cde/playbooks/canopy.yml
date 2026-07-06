@@ -1,6 +1,6 @@
 ---
 - name: Deploy Canopy
-  hosts: all
+  hosts: canopy
   gather_facts: yes
   roles:
     - role: common
