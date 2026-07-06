@@ -1,0 +1,102 @@
+---
+- name: Clean up Orchard deployment
+  hosts: trellis
+  gather_facts: yes
+  become: yes
+
+  tasks:
+    - name: Stop and disable orchard-trellis
+      ansible.builtin.systemd:
+        name: orchard-trellis
+        state: stopped
+        enabled: no
+      ignore_errors: yes
+
+    - name: Remove orchard-trellis systemd unit
+      ansible.builtin.file:
+        path: /etc/systemd/system/orchard-trellis.service
+        state: absent
+
+    - name: Drop orchard database
+      community.postgresql.postgresql_db:
+        name: "{{ postgres_db_name | default('orchard') }}"
+        state: absent
+      become: yes
+      become_user: postgres
+      ignore_errors: yes
+
+    - name: Drop orchard database user
+      community.postgresql.postgresql_user:
+        name: "{{ postgres_db_user | default('orchard') }}"
+        state: absent
+      become: yes
+      become_user: postgres
+      ignore_errors: yes
+
+    - name: Remove Orchard home directory
+      ansible.builtin.file:
+        path: "{{ orchard_home | default('/opt/orchard') }}"
+        state: absent
+
+    - name: Remove Orchard user
+      ansible.builtin.user:
+        name: "{{ orchard_user | default('orchard') }}"
+        state: absent
+        remove: yes
+
+    - name: Remove Orchard group
+      ansible.builtin.group:
+        name: "{{ orchard_user | default('orchard') }}"
+        state: absent
+
+    - name: Reload systemd daemon
+      ansible.builtin.systemd:
+        daemon_reload: yes
+
+- name: Clean up Canopy
+  hosts: canopy
+  gather_facts: yes
+  become: yes
+
+  tasks:
+    - name: Stop and disable orchard-canopy
+      ansible.builtin.systemd:
+        name: orchard-canopy
+        state: stopped
+        enabled: no
+      ignore_errors: yes
+
+    - name: Remove orchard-canopy systemd unit
+      ansible.builtin.file:
+        path: /etc/systemd/system/orchard-canopy.service
+        state: absent
+
+- name: Clean up proxy
+  hosts: proxy
+  gather_facts: yes
+  become: yes
+
+  tasks:
+    - name: Remove Orchard proxy nginx config
+      ansible.builtin.file:
+        path: /etc/nginx/sites-enabled/orchard-proxy.conf
+        state: absent
+
+    - name: Remove Orchard proxy nginx site
+      ansible.builtin.file:
+        path: /etc/nginx/sites-available/orchard-proxy.conf
+        state: absent
+      notify: reload nginx
+
+    - name: Restore default nginx site
+      ansible.builtin.file:
+        src: /etc/nginx/sites-available/default
+        dest: /etc/nginx/sites-enabled/default
+        state: link
+      notify: reload nginx
+
+  handlers:
+    - name: reload nginx
+      ansible.builtin.systemd:
+        name: nginx
+        state: reloaded
