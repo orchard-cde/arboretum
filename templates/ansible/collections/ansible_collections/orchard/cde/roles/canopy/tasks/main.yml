@@ -43,5 +43,6 @@
 - name: Enable and start Canopy service
   ansible.builtin.systemd:
     name: orchard-canopy
+    daemon_reload: yes
     enabled: yes
     state: started

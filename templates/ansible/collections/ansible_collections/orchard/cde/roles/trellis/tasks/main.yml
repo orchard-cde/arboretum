@@ -43,6 +43,7 @@
 - name: Enable and start Trellis service
   ansible.builtin.systemd:
     name: orchard-trellis
+    daemon_reload: yes
     enabled: yes
     state: started
 
