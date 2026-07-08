@@ -60,6 +60,22 @@ deployments, override `proxy_backends` for the `proxy` group so its
 (see `inventory/multi-host.yml.example`), and point `canopy_api_url` at the
 proxy node's address.
 
+### External database (e.g. AWS RDS)
+
+To use a managed Postgres instead of the bundled `postgres` role, skip that
+role and point Trellis at the external endpoint:
+
+    ansible-playbook collections/ansible_collections/orchard/cde/playbooks/site.yml \
+      --skip-tags postgres \
+      -e "trellis_db_url=jdbc:postgresql://DB_HOST:5432/orchard" \
+      -e "trellis_db_user=orchard -e trellis_db_password=SECRET"
+
+### Single public origin (reverse proxy serves the UI)
+
+Set `proxy_serve_ui=true` to have nginx serve the Canopy UI at `/` and proxy
+`/api/` to Trellis — a single origin suitable for placing behind a load
+balancer.
+
 ## Multi-host deployment
 
 1. Copy `inventory/multi-host.yml.example` to `inventory/multi-host.yml`
