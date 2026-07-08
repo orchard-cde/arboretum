@@ -22,6 +22,35 @@
     group: "{{ orchard_user }}"
     mode: "0755"
 
+- name: Ensure orchard .ssh directory exists (AWS nursery)
+  ansible.builtin.file:
+    path: "{{ trellis_aws_nursery_ssh_key_path | dirname }}"
+    state: directory
+    owner: "{{ orchard_user }}"
+    group: "{{ orchard_user }}"
+    mode: "0700"
+  when: trellis_nursery_provider == 'aws'
+
+- name: Install nursery SSH private key (AWS nursery)
+  ansible.builtin.copy:
+    src: "{{ trellis_aws_nursery_ssh_key_src }}"
+    dest: "{{ trellis_aws_nursery_ssh_key_path }}"
+    remote_src: true
+    owner: "{{ orchard_user }}"
+    group: "{{ orchard_user }}"
+    mode: "0600"
+  when: trellis_nursery_provider == 'aws'
+  notify: restart orchard-trellis
+
+- name: Install nursery SSH public key (AWS nursery)
+  ansible.builtin.copy:
+    content: "{{ trellis_aws_nursery_ssh_public_key }}\n"
+    dest: "{{ trellis_aws_nursery_ssh_key_path }}.pub"
+    owner: "{{ orchard_user }}"
+    group: "{{ orchard_user }}"
+    mode: "0644"
+  when: trellis_nursery_provider == 'aws'
+
 - name: Deploy Trellis environment file
   ansible.builtin.template:
     src: trellis.env.j2
