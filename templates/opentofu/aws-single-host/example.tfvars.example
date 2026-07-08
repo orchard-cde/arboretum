@@ -1,0 +1,24 @@
+region           = "us-east-1"
+web_ingress_cidr = "203.0.113.0/24" # CHANGEME: restrict to your office/VPN CIDR
+
+# Bring-your-own network (optional). Leave unset to create a minimal VPC:
+# vpc_id     = "vpc-xxxxxxxx"
+# subnet_ids = ["subnet-aaaa", "subnet-bbbb"]
+
+# HTTPS (optional): supply an ACM cert in the same region to enable :443.
+# certificate_arn = "arn:aws:acm:us-east-1:111122223333:certificate/abcd-..."
+
+# DNS (optional):
+# route53_zone_id = "Z0123456789ABCDEFGHIJ"
+# record_name     = "orchard.example.com"
+
+# --- AWS nursery (dev-environment VMs) ---
+# Enabled by default. Set false to skip the seedling network/keypair/SG/IAM and
+# leave Trellis on its default provider.
+# enable_aws_nursery = true
+# ip-mode for how Trellis addresses seedlings (AUTO | PUBLIC | PRIVATE):
+# seedling_ip_mode = "PRIVATE"
+# Bring-your-own private subnet (only when you also set vpc_id):
+# seedling_subnet_id = "subnet-0123456789abcdef0"
+# Pin the seedling AMI (else the latest Ubuntu LTS at amd64 is resolved):
+# seedling_ami_id = "ami-0123456789abcdef0"

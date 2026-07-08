@@ -21,6 +21,11 @@ terraform.rc
 # Worktrees
 .worktrees/
 
+# OpenTofu build artifacts
+templates/opentofu/**/.build/
+templates/opentofu/**/.terraform/
+templates/opentofu/**/*.tfstate*
+
 # OS / editor noise
 .DS_Store
 *.swp

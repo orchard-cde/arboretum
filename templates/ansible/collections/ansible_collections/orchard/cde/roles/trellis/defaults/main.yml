@@ -12,3 +12,19 @@ orchard_release_base_url: https://github.com/orchard-cde/orchard/releases/downlo
 orchard_arch_map:
   x86_64: amd64
   aarch64: arm64
+
+# --- Nursery (seedling VM provider) -------------------------------------
+# 'qemu' keeps the role generic for by-hand single-host installs. The AWS
+# OpenTofu template overrides this to 'aws' to enable the EC2 nursery.
+trellis_nursery_provider: qemu
+trellis_aws_nursery_region: ""
+trellis_aws_nursery_ami_id: ""
+trellis_aws_nursery_key_pair_name: ""
+trellis_aws_nursery_security_group_id: ""
+trellis_aws_nursery_subnet_id: ""
+trellis_aws_nursery_ip_mode: PRIVATE
+trellis_aws_nursery_ssh_key_path: "{{ orchard_home }}/.ssh/orchard_ed25519"
+# Public key content (not secret) — written verbatim to <ssh_key_path>.pub.
+trellis_aws_nursery_ssh_public_key: ""
+# Path to the private key staged by the OpenTofu User Data (fetched from SSM).
+trellis_aws_nursery_ssh_key_src: ""

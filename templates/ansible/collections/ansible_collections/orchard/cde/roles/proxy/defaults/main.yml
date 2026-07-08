@@ -8,3 +8,10 @@ proxy_backends:
   - name: trellis
     path: /api/
     upstream: "127.0.0.1:{{ trellis_port | default(8080) }}"
+# When true, nginx serves the Canopy UI at "/" in addition to proxying "/api/"
+# to Trellis — a single public origin. This is the default because the standard
+# deployment is single-host (Canopy co-located with the proxy). The "/" upstream
+# below assumes Canopy is local; for a multi-host layout where the proxy node is
+# separate from Canopy, set proxy_serve_ui=false.
+proxy_serve_ui: true
+canopy_port: 3000
