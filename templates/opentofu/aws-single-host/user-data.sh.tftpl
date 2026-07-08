@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+set -euxo pipefail
+
+export DEBIAN_FRONTEND=noninteractive
+
+# --- Prerequisites -------------------------------------------------------
+apt-get update -y
+apt-get install -y ansible unzip awscli
+# 'ansible' on Ubuntu 26.04 provides ansible-core >= 2.17 (satisfies the
+# collection's ansible 8+ requirement). If a newer core is ever required,
+# swap for: apt-get install -y pipx && pipx install --include-deps ansible
+
+# --- Fetch the bootstrap bundle -----------------------------------------
+mkdir -p /opt/orchard-bootstrap
+aws s3 cp "s3://${bundle_bucket}/${bundle_key}" /tmp/ansible-bundle.zip --region "${region}"
+unzip -o /tmp/ansible-bundle.zip -d /opt/orchard-bootstrap
+
+# --- Resolve the DB password from SSM (never in launch-template text) ----
+DB_PASSWORD="$(aws ssm get-parameter \
+  --name '${db_password_param}' \
+  --with-decryption \
+  --query 'Parameter.Value' \
+  --output text \
+  --region '${region}')"
+
+# --- Install collection dependencies ------------------------------------
+cd /opt/orchard-bootstrap
+ansible-galaxy collection install -r requirements.yml
+
+# --- Run the single-host playbook against localhost ----------------------
+# Postgres is external (RDS), so skip the local postgres role.
+ansible-playbook collections/ansible_collections/orchard/cde/playbooks/site.yml \
+  --skip-tags postgres \
+  -e "trellis_version=${trellis_version}" \
+  -e "canopy_version=${canopy_version}" \
+  -e "trellis_db_url=jdbc:postgresql://${rds_address}:${rds_port}/${db_name}" \
+  -e "trellis_db_user=${db_username}" \
+  -e "trellis_db_password=$${DB_PASSWORD}" \
+  -e "proxy_serve_ui=true"
