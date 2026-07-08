@@ -27,3 +27,13 @@ output "asg_name" {
   description = "Auto Scaling Group name."
   value       = aws_autoscaling_group.this.name
 }
+
+output "seedling_key_pair_name" {
+  description = "EC2 key pair name for nursery seedlings (empty when the nursery is disabled)."
+  value       = var.enable_aws_nursery ? aws_key_pair.orchard[0].key_name : ""
+}
+
+output "seedling_subnet_id" {
+  description = "Private subnet id used for nursery seedlings (empty when the nursery is disabled)."
+  value       = local.seedling_subnet_id != null ? local.seedling_subnet_id : ""
+}

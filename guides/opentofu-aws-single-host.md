@@ -161,3 +161,32 @@ tofu destroy -var-file=my.tfvars
 The S3 bundle bucket and RDS instance are both configured to be destroyable
 without manual intervention (no deletion protection, no final snapshot
 required), so `destroy` tears down everything cleanly.
+
+## Nursery (dev-environment VMs)
+
+By default (`enable_aws_nursery = true`) Trellis is configured to provision
+seedling dev-environment VMs as EC2 instances. The module creates:
+
+- a **private subnet + NAT gateway** for seedlings (no public IPs; egress for
+  image pulls),
+- an **SSH keypair** (registered as an EC2 key pair; the private half is stored
+  in SSM and also kept in OpenTofu state — treat state as sensitive, like the
+  RDS password),
+- a **security group** allowing SSH to seedlings only from the Trellis instance,
+- **EC2 permissions** on the Trellis instance role
+  (`RunInstances`/`Describe`/`Terminate`/`Start`/`DescribeRegions`/`CreateTags`).
+
+**Cost:** the NAT gateway is always-on (~$32/month) whenever the nursery is
+enabled in the create-VPC path.
+
+**Disable it:** set `enable_aws_nursery = false` — none of the above is created
+and Trellis keeps its default provider.
+
+**Bring-your-own VPC:** set `seedling_subnet_id` to a private subnet (with its
+own egress) alongside `vpc_id`; the module creates no NAT in that mode.
+
+**IAM note:** `RunInstances` is granted on `*` for the MVP; tighten with tag
+conditions for production.
+
+**Ubuntu version:** seedlings use the latest Ubuntu LTS (amd64) tracked by
+`var.ubuntu_release`; bump the variable when a new LTS releases.

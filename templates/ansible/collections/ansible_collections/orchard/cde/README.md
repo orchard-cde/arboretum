@@ -79,6 +79,29 @@ The `/` upstream assumes Canopy runs on the same host as the proxy (the default
 single-host layout). For a multi-host layout where the proxy node is separate
 from Canopy, set `proxy_serve_ui=false`.
 
+### AWS nursery provider
+
+To have Trellis provision dev-environment VMs (seedlings) on EC2, set
+`trellis_nursery_provider=aws` and supply the AWS settings. The role renders
+these into `trellis.env` as `ORCHARD_NURSERY_*` env vars and places the SSH key
+Trellis uses to reach seedlings:
+
+    ansible-playbook ... \
+      -e "trellis_nursery_provider=aws" \
+      -e "trellis_aws_nursery_region=us-east-1" \
+      -e "trellis_aws_nursery_ami_id=ami-..." \
+      -e "trellis_aws_nursery_key_pair_name=orchard-seedling" \
+      -e "trellis_aws_nursery_security_group_id=sg-..." \
+      -e "trellis_aws_nursery_subnet_id=subnet-..." \
+      -e "trellis_aws_nursery_ip_mode=PRIVATE" \
+      -e "trellis_aws_nursery_ssh_key_path=/opt/orchard/.ssh/orchard_ed25519" \
+      -e "trellis_aws_nursery_ssh_public_key=ssh-ed25519 AAAA..." \
+      -e "trellis_aws_nursery_ssh_key_src=/path/to/staged/private_key"
+
+Credentials use the AWS SDK default chain (an instance role works). The default
+`trellis_nursery_provider=qemu` leaves this off. The OpenTofu `aws-single-host`
+template wires all of this automatically.
+
 ## Multi-host deployment
 
 1. Copy `inventory/multi-host.yml.example` to `inventory/multi-host.yml`

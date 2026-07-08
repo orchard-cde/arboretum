@@ -11,3 +11,14 @@ web_ingress_cidr = "203.0.113.0/24" # CHANGEME: restrict to your office/VPN CIDR
 # DNS (optional):
 # route53_zone_id = "Z0123456789ABCDEFGHIJ"
 # record_name     = "orchard.example.com"
+
+# --- AWS nursery (dev-environment VMs) ---
+# Enabled by default. Set false to skip the seedling network/keypair/SG/IAM and
+# leave Trellis on its default provider.
+# enable_aws_nursery = true
+# ip-mode for how Trellis addresses seedlings (AUTO | PUBLIC | PRIVATE):
+# seedling_ip_mode = "PRIVATE"
+# Bring-your-own private subnet (only when you also set vpc_id):
+# seedling_subnet_id = "subnet-0123456789abcdef0"
+# Pin the seedling AMI (else the latest Ubuntu LTS at amd64 is resolved):
+# seedling_ami_id = "ami-0123456789abcdef0"
