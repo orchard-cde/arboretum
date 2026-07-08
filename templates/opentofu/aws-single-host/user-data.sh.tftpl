@@ -34,6 +34,20 @@ EOF
 unset DB_PASSWORD
 set -x
 
+%{ if enable_aws_nursery ~}
+# --- Stage the nursery SSH private key from SSM (root-only; role places it) ---
+set +x
+NURSERY_KEY_SRC=/opt/orchard-bootstrap/.orchard-nursery-key
+aws ssm get-parameter \
+  --name '${seedling_ssh_key_param}' \
+  --with-decryption \
+  --query 'Parameter.Value' \
+  --output text \
+  --region '${region}' > "$${NURSERY_KEY_SRC}"
+chmod 600 "$${NURSERY_KEY_SRC}"
+set -x
+%{ endif ~}
+
 # --- Install collection dependencies ------------------------------------
 cd /opt/orchard-bootstrap
 ansible-galaxy collection install -r requirements.yml
@@ -47,6 +61,21 @@ ansible-playbook collections/ansible_collections/orchard/cde/playbooks/site.yml 
   -e "trellis_db_url=jdbc:postgresql://${rds_address}:${rds_port}/${db_name}" \
   -e "trellis_db_user=${db_username}" \
   -e "proxy_serve_ui=true" \
+%{ if enable_aws_nursery ~}
+  -e "trellis_nursery_provider=aws" \
+  -e "trellis_aws_nursery_region=${region}" \
+  -e "trellis_aws_nursery_ami_id=${seedling_ami_id}" \
+  -e "trellis_aws_nursery_key_pair_name=${seedling_key_pair_name}" \
+  -e "trellis_aws_nursery_security_group_id=${seedling_sg_id}" \
+  -e "trellis_aws_nursery_subnet_id=${seedling_subnet_id}" \
+  -e "trellis_aws_nursery_ip_mode=${seedling_ip_mode}" \
+  -e "trellis_aws_nursery_ssh_key_path=${seedling_ssh_key_path}" \
+  -e "trellis_aws_nursery_ssh_public_key=${seedling_public_key}" \
+  -e "trellis_aws_nursery_ssh_key_src=$${NURSERY_KEY_SRC}" \
+%{ endif ~}
   -e "@$${SECRET_VARS_FILE}"
 
 rm -f "$${SECRET_VARS_FILE}"
+%{ if enable_aws_nursery ~}
+rm -f "$${NURSERY_KEY_SRC}"
+%{ endif ~}

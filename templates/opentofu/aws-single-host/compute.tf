@@ -38,6 +38,16 @@ resource "aws_launch_template" "this" {
     db_username       = var.db_username
     trellis_version   = var.trellis_version
     canopy_version    = var.canopy_version
+
+    enable_aws_nursery     = var.enable_aws_nursery
+    seedling_ssh_key_param = var.enable_aws_nursery ? aws_ssm_parameter.seedling_ssh_key[0].name : ""
+    seedling_ami_id        = var.enable_aws_nursery ? local.seedling_ami_id : ""
+    seedling_key_pair_name = var.enable_aws_nursery ? aws_key_pair.orchard[0].key_name : ""
+    seedling_sg_id         = var.enable_aws_nursery ? aws_security_group.seedling[0].id : ""
+    seedling_subnet_id     = var.enable_aws_nursery ? local.seedling_subnet_id : ""
+    seedling_ip_mode       = var.seedling_ip_mode
+    seedling_ssh_key_path  = "/opt/orchard/.ssh/orchard_ed25519"
+    seedling_public_key    = var.enable_aws_nursery ? trimspace(tls_private_key.orchard[0].public_key_openssh) : ""
   }))
 
   tag_specifications {
