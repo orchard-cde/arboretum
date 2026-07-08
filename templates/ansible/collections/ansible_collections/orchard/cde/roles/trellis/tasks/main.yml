@@ -35,7 +35,7 @@
   ansible.builtin.copy:
     src: "{{ trellis_aws_nursery_ssh_key_src }}"
     dest: "{{ trellis_aws_nursery_ssh_key_path }}"
-    remote_src: true
+    remote_src: yes
     owner: "{{ orchard_user }}"
     group: "{{ orchard_user }}"
     mode: "0600"

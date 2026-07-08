@@ -69,6 +69,9 @@ resource "aws_eip" "nat" {
 
   domain = "vpc"
   tags   = merge(local.common_tags, { Name = "${local.name_prefix}-nat" })
+
+  # AWS recommends the EIP depend on the IGW before association (aws provider docs).
+  depends_on = [aws_internet_gateway.this]
 }
 
 resource "aws_nat_gateway" "this" {
