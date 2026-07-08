@@ -19,6 +19,11 @@ variable "subnet_ids" {
   description = "Bring-your-own subnet ids (>= 2, in different AZs). Required when vpc_id is set; ignored when creating a VPC."
   type        = list(string)
   default     = []
+
+  validation {
+    condition     = length(var.subnet_ids) == 0 || length(var.subnet_ids) >= 2
+    error_message = "Provide at least two subnet_ids (in different AZs) for the ALB and RDS subnet group, or leave empty to create a VPC."
+  }
 }
 
 variable "vpc_cidr" {
