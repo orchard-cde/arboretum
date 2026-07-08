@@ -25,6 +25,7 @@ resource "aws_db_instance" "this" {
 
   allocated_storage = var.rds_allocated_storage
   storage_type      = "gp3"
+  storage_encrypted = true
 
   db_name  = var.db_name
   username = var.db_username

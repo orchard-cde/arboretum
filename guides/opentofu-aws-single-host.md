@@ -18,7 +18,7 @@ database. This guide covers the module at
 
 ```bash
 cd templates/opentofu/aws-single-host
-cp example.tfvars my.tfvars   # edit region + web_ingress_cidr
+cp example.tfvars.example my.tfvars   # edit region + web_ingress_cidr
 tofu init
 tofu apply -var-file=my.tfvars
 ```
@@ -39,7 +39,10 @@ retry.
 - A minimal VPC (or bring-your-own network via `vpc_id` + `subnet_ids`).
 - An internet-facing Application Load Balancer.
 - A single-instance Auto Scaling Group running Ubuntu 26.04 (arm64), default
-  size `t4g.large`, with IMDSv2 enforced.
+  size `t4g.large`, with IMDSv2 enforced. The Ubuntu release (`ubuntu_release`)
+  and architecture (`instance_arch`) are also overridable, which is useful if
+  you need to adjust the Canonical SSM AMI lookup path for a different
+  release or arch (e.g. `x86_64` for non-Graviton instance types).
 - An Amazon RDS PostgreSQL 16 instance (private, single-AZ).
 - An S3 bucket holding a zip bundle of the Ansible template used to bootstrap
   the instance.

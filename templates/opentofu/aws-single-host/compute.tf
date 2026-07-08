@@ -23,6 +23,7 @@ resource "aws_launch_template" "this" {
     ebs {
       volume_size = var.root_volume_gb
       volume_type = "gp3"
+      encrypted   = true
     }
   }
 

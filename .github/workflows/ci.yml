@@ -1,8 +1,7 @@
 name: CI
 
-# Placeholder CI. There are no templates to validate yet, so this workflow
-# currently just succeeds. When the first template lands under templates/**,
-# replace the no-op step with per-template validation (see TODO below).
+# CI: lint the Ansible collection and validate the OpenTofu templates.
+# Jobs run only when the relevant template paths change (see paths-ignore).
 
 on:
   push:

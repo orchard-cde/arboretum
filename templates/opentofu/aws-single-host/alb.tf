@@ -5,6 +5,13 @@ resource "aws_lb" "this" {
   subnets            = local.subnet_ids
   security_groups    = [aws_security_group.alb.id]
   tags               = merge(local.common_tags, { Name = "${local.name_prefix}-alb" })
+
+  lifecycle {
+    precondition {
+      condition     = var.record_name == null || var.route53_zone_id != null
+      error_message = "route53_zone_id must be set when record_name is set; otherwise app_url would advertise a hostname with no Route53 record."
+    }
+  }
 }
 
 resource "aws_lb_target_group" "this" {

@@ -68,7 +68,8 @@ role and point Trellis at the external endpoint:
     ansible-playbook collections/ansible_collections/orchard/cde/playbooks/site.yml \
       --skip-tags postgres \
       -e "trellis_db_url=jdbc:postgresql://DB_HOST:5432/orchard" \
-      -e "trellis_db_user=orchard -e trellis_db_password=SECRET"
+      -e "trellis_db_user=orchard" \
+      -e "trellis_db_password=SECRET"
 
 ### Single public origin (reverse proxy serves the UI)
 
