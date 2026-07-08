@@ -23,8 +23,7 @@ output "bundle_bucket" {
   value       = aws_s3_bucket.bundle.id
 }
 
-# Restored in Task 9: ASG creation
-# output "asg_name" {
-#   description = "Auto Scaling Group name."
-#   value       = aws_autoscaling_group.this.name
-# }
+output "asg_name" {
+  description = "Auto Scaling Group name."
+  value       = aws_autoscaling_group.this.name
+}
