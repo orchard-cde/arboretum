@@ -21,7 +21,9 @@ resource "aws_lb_target_group" "this" {
   vpc_id      = local.vpc_id
 
   health_check {
-    path                = "/api/actuator/health"
+    # Trellis serves its API (incl. health) under /api; nginx forwards /api/* to
+    # Trellis preserving the prefix, so /api/health reaches Trellis's HealthController.
+    path                = "/api/health"
     matcher             = "200"
     healthy_threshold   = 2
     unhealthy_threshold = 5

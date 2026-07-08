@@ -28,7 +28,7 @@ ansible-playbook collections/ansible_collections/orchard/cde/playbooks/site.yml
 | `trellis_db_password` | `CHANGEME` | Trellis database password |
 | `canopy_version` | `v0.2.0` | Orchard release tag for Canopy |
 | `canopy_port` | `3000` | Canopy UI port |
-| `canopy_api_url` | `http://127.0.0.1/api` | API base URL Canopy calls (routed through the proxy) |
+| `canopy_core_base_url` | `http://127.0.0.1:8080` | Trellis core origin the Canopy BFF proxies `/api` to (origin only, no `/api` suffix) |
 | `postgres_db_name` | `orchard` | PostgreSQL database name |
 | `postgres_db_user` | `orchard` | PostgreSQL user name |
 | `postgres_db_password` | `CHANGEME` | PostgreSQL user password |
@@ -45,20 +45,22 @@ ansible-playbook ... --extra-vars "trellis_port=9090 trellis_version=v0.2.0"
 
 ## Reverse proxy
 
-A dedicated `proxy` role (nginx) always sits in front of backend services —
-today that's Trellis, and any future service (e.g. `auth`) joins the same
-gateway. Canopy is the one exception: it's the UI's direct entry point, so it
-is not proxied. This keeps a single, stable address for the API layer
-regardless of topology — Canopy's `canopy_api_url` talks to the proxy, not
-straight to Trellis, so it's just another API consumer like any external
-client.
+A dedicated `proxy` role (nginx) provides a single public origin. It forwards
+`/api/` to Trellis and (when `proxy_serve_ui` is true) `/` to Canopy, so both
+the API and the UI answer on one address. The `/api/` prefix is **preserved**
+when forwarding — Trellis serves its controllers under `/api`, so the proxy
+must not strip it.
 
-On single-host deployments this is transparent: the proxy listens on
-`127.0.0.1:80` and forwards `/api/` to Trellis on the same box. On multi-host
-deployments, override `proxy_backends` for the `proxy` group so its
-`upstream` entries point at the real backend hosts instead of `127.0.0.1`
-(see `inventory/multi-host.yml.example`), and point `canopy_api_url` at the
-proxy node's address.
+Canopy (`orchard-ui-backend`) is itself a BFF that can proxy `/api` to Trellis
+via `canopy_core_base_url`; in the single-host nginx layout the browser reaches
+Trellis through nginx directly, and `canopy_core_base_url` gives Canopy the
+Trellis origin for any direct access.
+
+On single-host deployments the proxy listens on `:80` and forwards to Trellis
+(`/api/`) and Canopy (`/`) on the same box. On multi-host deployments, override
+`proxy_backends` for the `proxy` group so its `upstream` entries point at the
+real backend hosts instead of `127.0.0.1` (see `inventory/multi-host.yml.example`),
+and set `canopy_core_base_url` to the Trellis address.
 
 ### External database (e.g. AWS RDS)
 
