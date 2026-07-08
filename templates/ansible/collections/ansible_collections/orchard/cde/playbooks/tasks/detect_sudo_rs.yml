@@ -1,0 +1,23 @@
+---
+# sudo-rs (Ubuntu 25.10+/26.04+ default) mangles the custom prompt Ansible's
+# sudo become plugin sends via `-p`, so Ansible never detects the prompt and
+# every become task times out. Classic sudo doesn't have this bug and is
+# still present as `sudo.ws` on affected systems. See ansible/ansible#85837.
+- name: Check installed packages for sudo-rs
+  ansible.builtin.package_facts:
+    manager: auto
+  become: no
+
+- name: Check for classic sudo binary alongside sudo-rs
+  ansible.builtin.stat:
+    path: /usr/bin/sudo.ws
+  register: _classic_sudo_binary
+  become: no
+  when: "'sudo-rs' in ansible_facts.packages"
+
+- name: Prefer classic sudo over sudo-rs for privilege escalation
+  ansible.builtin.set_fact:
+    ansible_become_exe: sudo.ws
+  when:
+    - "'sudo-rs' in ansible_facts.packages"
+    - _classic_sudo_binary.stat.exists | default(false)

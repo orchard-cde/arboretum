@@ -4,6 +4,10 @@
   gather_facts: no
   become: yes
 
+  pre_tasks:
+    - name: Detect sudo-rs and prefer classic sudo for become
+      ansible.builtin.import_tasks: tasks/detect_sudo_rs.yml
+
   tasks:
     - name: Stop and disable orchard-trellis
       ansible.builtin.systemd:
@@ -17,6 +21,10 @@
   gather_facts: no
   become: yes
 
+  pre_tasks:
+    - name: Detect sudo-rs and prefer classic sudo for become
+      ansible.builtin.import_tasks: tasks/detect_sudo_rs.yml
+
   tasks:
     - name: Stop and disable orchard-canopy
       ansible.builtin.systemd:
@@ -29,6 +37,10 @@
   hosts: trellis
   gather_facts: no
   become: yes
+
+  pre_tasks:
+    - name: Detect sudo-rs and prefer classic sudo for become
+      ansible.builtin.import_tasks: tasks/detect_sudo_rs.yml
 
   tasks:
     - name: Remove orchard-trellis systemd unit
@@ -62,6 +74,10 @@
   gather_facts: no
   become: yes
 
+  pre_tasks:
+    - name: Detect sudo-rs and prefer classic sudo for become
+      ansible.builtin.import_tasks: tasks/detect_sudo_rs.yml
+
   tasks:
     - name: Remove orchard-canopy systemd unit
       ansible.builtin.file:
@@ -72,6 +88,10 @@
   hosts: all
   gather_facts: no
   become: yes
+
+  pre_tasks:
+    - name: Detect sudo-rs and prefer classic sudo for become
+      ansible.builtin.import_tasks: tasks/detect_sudo_rs.yml
 
   tasks:
     - name: Remove Orchard user
@@ -95,6 +115,10 @@
   hosts: proxy
   gather_facts: no
   become: yes
+
+  pre_tasks:
+    - name: Detect sudo-rs and prefer classic sudo for become
+      ansible.builtin.import_tasks: tasks/detect_sudo_rs.yml
 
   tasks:
     - name: Remove Orchard proxy nginx config
