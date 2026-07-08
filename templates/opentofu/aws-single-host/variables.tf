@@ -126,3 +126,32 @@ variable "tags" {
   type        = map(string)
   default     = {}
 }
+
+variable "enable_aws_nursery" {
+  description = "Provision the AWS EC2 nursery (seedling private subnet + NAT, keypair, security group, EC2 IAM) and configure Trellis to use it. Set false to opt out and leave Trellis on its default provider."
+  type        = bool
+  default     = true
+}
+
+variable "seedling_subnet_id" {
+  description = "Bring-your-own private subnet id for nursery seedlings. Required when enable_aws_nursery and vpc_id are both set; ignored when creating a VPC."
+  type        = string
+  default     = null
+}
+
+variable "seedling_ami_id" {
+  description = "Override the seedling AMI. Leave null to resolve the latest Ubuntu LTS (var.ubuntu_release) at amd64 via SSM."
+  type        = string
+  default     = null
+}
+
+variable "seedling_ip_mode" {
+  description = "How Trellis addresses seedlings: AUTO, PUBLIC, or PRIVATE."
+  type        = string
+  default     = "PRIVATE"
+
+  validation {
+    condition     = contains(["AUTO", "PUBLIC", "PRIVATE"], var.seedling_ip_mode)
+    error_message = "seedling_ip_mode must be one of AUTO, PUBLIC, or PRIVATE."
+  }
+}
