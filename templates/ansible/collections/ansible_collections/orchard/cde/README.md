@@ -73,9 +73,11 @@ role and point Trellis at the external endpoint:
 
 ### Single public origin (reverse proxy serves the UI)
 
-Set `proxy_serve_ui=true` to have nginx serve the Canopy UI at `/` and proxy
-`/api/` to Trellis — a single origin suitable for placing behind a load
-balancer.
+By default (`proxy_serve_ui: true`) nginx serves the Canopy UI at `/` and proxies
+`/api/` to Trellis — a single origin suitable for placing behind a load balancer.
+The `/` upstream assumes Canopy runs on the same host as the proxy (the default
+single-host layout). For a multi-host layout where the proxy node is separate
+from Canopy, set `proxy_serve_ui=false`.
 
 ## Multi-host deployment
 

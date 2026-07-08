@@ -43,8 +43,8 @@ router, not a tutorial: it points you to the guide for your environment.
 arboretum/
 ├── README.md            # entry point — "pick your path"
 ├── templates/
-│   ├── ansible/         # Ansible playbooks (ready now)
-│   ├── opentofu/        # AWS single-host (ready now)
+│   ├── ansible/         # Ansible playbooks
+│   ├── opentofu/        # AWS single-host
 │   ├── helm/            # Kubernetes / Helm chart (next)
 │   └── bootstrap/       # shell scripts for a fresh single VM (planned)
 └── guides/              # one guide per template
