@@ -16,12 +16,23 @@ aws s3 cp "s3://${bundle_bucket}/${bundle_key}" /tmp/ansible-bundle.zip --region
 unzip -o /tmp/ansible-bundle.zip -d /opt/orchard-bootstrap
 
 # --- Resolve the DB password from SSM (never in launch-template text) ----
+# Stage it in a root-only extra-vars file. Disable xtrace around the secret
+# so it never lands in the cloud-init log, and pass it via -e @file so it
+# isn't visible in `ps` either.
+set +x
 DB_PASSWORD="$(aws ssm get-parameter \
   --name '${db_password_param}' \
   --with-decryption \
   --query 'Parameter.Value' \
   --output text \
   --region '${region}')"
+umask 077
+SECRET_VARS_FILE=/opt/orchard-bootstrap/.orchard-secret-vars.json
+cat > "$${SECRET_VARS_FILE}" <<EOF
+{"trellis_db_password": "$${DB_PASSWORD}"}
+EOF
+unset DB_PASSWORD
+set -x
 
 # --- Install collection dependencies ------------------------------------
 cd /opt/orchard-bootstrap
@@ -35,5 +46,7 @@ ansible-playbook collections/ansible_collections/orchard/cde/playbooks/site.yml 
   -e "canopy_version=${canopy_version}" \
   -e "trellis_db_url=jdbc:postgresql://${rds_address}:${rds_port}/${db_name}" \
   -e "trellis_db_user=${db_username}" \
-  -e "trellis_db_password=$${DB_PASSWORD}" \
-  -e "proxy_serve_ui=true"
+  -e "proxy_serve_ui=true" \
+  -e "@$${SECRET_VARS_FILE}"
+
+rm -f "$${SECRET_VARS_FILE}"
