@@ -1,8 +1,12 @@
 ---
 - name: Deploy Trellis
   hosts: trellis
-  gather_facts: yes
+  gather_facts: no
   become: yes
+  pre_tasks:
+    - name: Gather facts
+      ansible.builtin.setup:
+      become: no
   roles:
     - role: common
       tags: [common]

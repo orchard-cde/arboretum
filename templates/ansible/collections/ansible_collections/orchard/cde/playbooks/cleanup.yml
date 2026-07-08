@@ -1,7 +1,7 @@
 ---
 - name: Stop Trellis service
   hosts: trellis
-  gather_facts: yes
+  gather_facts: no
   become: yes
 
   tasks:
@@ -14,7 +14,7 @@
 
 - name: Stop Canopy service
   hosts: canopy
-  gather_facts: yes
+  gather_facts: no
   become: yes
 
   tasks:
@@ -27,7 +27,7 @@
 
 - name: Remove Orchard systemd units and data
   hosts: trellis
-  gather_facts: yes
+  gather_facts: no
   become: yes
 
   tasks:
@@ -59,7 +59,7 @@
 
 - name: Remove Canopy systemd unit
   hosts: canopy
-  gather_facts: yes
+  gather_facts: no
   become: yes
 
   tasks:
@@ -70,7 +70,7 @@
 
 - name: Remove Orchard user and group
   hosts: all
-  gather_facts: yes
+  gather_facts: no
   become: yes
 
   tasks:
@@ -93,7 +93,7 @@
 
 - name: Clean up proxy
   hosts: proxy
-  gather_facts: yes
+  gather_facts: no
   become: yes
 
   tasks:

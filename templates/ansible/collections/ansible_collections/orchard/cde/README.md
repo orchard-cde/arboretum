@@ -7,6 +7,7 @@ Deploy [Orchard](https://github.com/orchard-cde/orchard) using Ansible.
 - Ansible 8+ (community.general + community.postgresql collections)
 - A target host running Ubuntu 22.04+ / Debian 12+
 - Root or sudo access on the target
+- Root or sudo access on the target
 - PostgreSQL is installed and configured automatically by the `postgres` role
 
 ## Quick start (single host)
