@@ -45,11 +45,11 @@ jobs:
           uv tool install ansible-lint
           uv tool install 'ansible-core>=2.16'
       - name: Install collection dependencies
-        run: uv tool run ansible-galaxy collection install -r requirements.yml
+        run: uv tool run --from ansible-core ansible-galaxy collection install -r requirements.yml
       - name: Lint Ansible collection
         run: uv tool run ansible-lint collections/ansible_collections/orchard/cde/
       - name: Syntax check playbooks
-        run: uv tool run ansible-playbook --syntax-check collections/ansible_collections/orchard/cde/playbooks/*.yml
+        run: uv tool run --from ansible-core ansible-playbook --syntax-check collections/ansible_collections/orchard/cde/playbooks/*.yml
 
   opentofu:
     name: OpenTofu validate
