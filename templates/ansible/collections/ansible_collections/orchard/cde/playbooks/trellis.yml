@@ -14,5 +14,8 @@
       tags: [common]
     - role: postgres
       tags: [postgres]
+    - role: qemu
+      tags: [qemu]
+      when: trellis_nursery_provider == 'qemu'
     - role: trellis
       tags: [trellis]

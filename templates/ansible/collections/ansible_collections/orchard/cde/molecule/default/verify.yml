@@ -1,0 +1,61 @@
+---
+- name: Verify qemu role
+  hosts: all
+  gather_facts: yes
+  tasks:
+    - name: Check the role completed without KVM (expected in Docker)
+      ansible.builtin.stat:
+        path: /dev/kvm
+      register: _dev_kvm_check
+
+    - name: Assert qemu-system-x86_64 binary is present on x86_64 hosts
+      ansible.builtin.command: which qemu-system-x86_64
+      changed_when: false
+      failed_when: false
+      register: _qemu_x86
+      when: ansible_architecture == 'x86_64'
+
+    - name: Fail if qemu-system-x86_64 not found on x86_64
+      ansible.builtin.fail:
+        msg: "qemu-system-x86_64 not found on PATH — QEMU package installation failed"
+      when:
+        - ansible_architecture == 'x86_64'
+        - _qemu_x86.rc != 0
+
+    - name: Assert qemu-system-aarch64 binary is present on aarch64 hosts
+      ansible.builtin.command: which qemu-system-aarch64
+      changed_when: false
+      failed_when: false
+      register: _qemu_aarch64
+      when: ansible_architecture == 'aarch64'
+
+    - name: Fail if qemu-system-aarch64 not found on aarch64
+      ansible.builtin.fail:
+        msg: "qemu-system-aarch64 not found on PATH — QEMU package installation failed"
+      when:
+        - ansible_architecture == 'aarch64'
+        - _qemu_aarch64.rc != 0
+
+    - name: Assert qemu-img binary is present
+      ansible.builtin.command: which qemu-img
+      changed_when: false
+      failed_when: false
+      register: _qemu_img
+
+    - name: Fail if qemu-img is not found
+      ansible.builtin.fail:
+        msg: "qemu-img not found on PATH — QEMU package installation failed"
+      when: _qemu_img.rc != 0
+
+    - name: Check orchard user groups when /dev/kvm exists
+      ansible.builtin.command: id -nG {{ orchard_user }}
+      changed_when: false
+      register: _orchard_groups
+      when: _dev_kvm_check.stat.exists
+
+    - name: Assert orchard user is in kvm group when /dev/kvm available
+      ansible.builtin.fail:
+        msg: "orchard user is not in the kvm group despite /dev/kvm being present"
+      when:
+        - _dev_kvm_check.stat.exists
+        - "'kvm' not in _orchard_groups.stdout.split()"

@@ -1,0 +1,31 @@
+---
+- name: Install QEMU packages
+  ansible.builtin.package:
+    name: "{{ qemu_packages[ansible_architecture] }}"
+    state: present
+
+- name: Attempt to load the KVM kernel module
+  community.general.modprobe:
+    name: "{{ kvm_module_map[ansible_architecture] }}"
+    state: present
+  failed_when: false
+
+- name: Check whether /dev/kvm is present
+  ansible.builtin.stat:
+    path: /dev/kvm
+  register: _dev_kvm
+
+- name: Add orchard user to kvm group for hardware acceleration
+  ansible.builtin.user:
+    name: "{{ orchard_user }}"
+    groups: kvm
+    append: yes
+  when: _dev_kvm.stat.exists
+  notify: restart orchard-trellis
+
+- name: Report KVM acceleration status
+  ansible.builtin.debug:
+    msg: >-
+      {{ 'KVM hardware acceleration available and enabled for ' ~ orchard_user
+         if _dev_kvm.stat.exists
+         else 'KVM not available on this host — QemuSeedlingProvider will fall back to TCG software emulation' }}

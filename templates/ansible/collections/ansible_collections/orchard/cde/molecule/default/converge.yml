@@ -1,0 +1,9 @@
+---
+- name: Converge
+  hosts: all
+  gather_facts: yes
+  vars:
+    trellis_nursery_provider: qemu
+  roles:
+    - role: common
+    - role: qemu

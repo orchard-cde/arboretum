@@ -134,6 +134,24 @@ Deploy only the proxy:
 ansible-playbook collections/ansible_collections/orchard/cde/playbooks/proxy.yml
 ```
 
+## Hardware acceleration
+
+The `qemu` role installs QEMU binaries (`qemu-system-*`, `qemu-img`) and
+automatically enables KVM hardware acceleration when the host supports it
+(bare metal or a nested-virt-enabled cloud instance).
+
+Detection uses `/dev/kvm` as the single source of truth — no CPU flag
+grepping — and works identically on x86_64 and aarch64. When the host doesn't
+support KVM (nested virt off, no VT-x/AMD-V, running inside a container), the
+role completes silently and `QemuSeedlingProvider` falls back to TCG software
+emulation.
+
+> **Known caveat:** On Linux aarch64 hosts, KVM enablement has no observable
+> effect until [orchard-cde/orchard#169](https://github.com/orchard-cde/orchard/issues/169)
+> is resolved — `QemuSeedlingProvider` currently hardcodes `-accel hvf` on any
+> aarch64 binary path, which is macOS-only. The role is correct and inert until
+> that fix lands.
+
 ## Secrets
 
 Set database passwords and other sensitive vars via:

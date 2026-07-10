@@ -1,0 +1,4 @@
+---
+# No custom handlers needed — this role reuses the `restart orchard-trellis`
+# handler defined in roles/trellis/handlers/main.yml. Ansible resolves handler
+# names across all roles in the same play.
