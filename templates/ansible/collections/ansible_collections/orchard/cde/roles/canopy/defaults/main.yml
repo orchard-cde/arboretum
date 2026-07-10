@@ -1,5 +1,5 @@
 ---
-canopy_version: v0.2.0
+canopy_version: v0.2.1
 canopy_port: 3000
 # Origin (scheme+host+port, NO /api) of the Trellis core the Canopy BFF proxies
 # /api/** to. orchard-ui-backend reads ORCHARD_CORE_BASE_URL and appends the

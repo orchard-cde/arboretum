@@ -13,7 +13,6 @@
     owner: "{{ orchard_user }}"
     group: "{{ orchard_user }}"
     mode: "0755"
-    creates: "{{ orchard_home }}/trellis/orchard-server"
 
 - name: Ensure orchard-server binary is executable
   ansible.builtin.file:
