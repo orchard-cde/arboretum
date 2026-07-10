@@ -31,3 +31,7 @@ templates/opentofu/**/*.tfstate*
 *.swp
 .idea/
 .vscode/
+
+docs/superpowers
+docs/handoffs
+

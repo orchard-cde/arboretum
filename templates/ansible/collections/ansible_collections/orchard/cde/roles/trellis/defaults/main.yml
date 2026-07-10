@@ -1,5 +1,5 @@
 ---
-trellis_version: v0.2.0
+trellis_version: v0.3.0
 trellis_port: 8080
 trellis_db_url: jdbc:postgresql://localhost:5432/orchard
 trellis_db_user: orchard
