@@ -13,6 +13,7 @@
     owner: "{{ orchard_user }}"
     group: "{{ orchard_user }}"
     mode: "0755"
+  notify: restart orchard-canopy
 
 - name: Ensure orchard-ui-backend binary is executable
   ansible.builtin.file:

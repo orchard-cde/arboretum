@@ -13,6 +13,7 @@
     owner: "{{ orchard_user }}"
     group: "{{ orchard_user }}"
     mode: "0755"
+  notify: restart orchard-trellis
 
 - name: Ensure orchard-server binary is executable
   ansible.builtin.file:
