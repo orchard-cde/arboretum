@@ -1,0 +1,17 @@
+[Unit]
+Description=Orchard Fence Authorization Server
+After=network.target
+
+[Service]
+Type=simple
+User={{ orchard_user }}
+Group={{ orchard_user }}
+WorkingDirectory={{ orchard_home }}/fence
+EnvironmentFile={{ orchard_home }}/fence/fence.env
+ExecStart=/usr/bin/java -jar {{ orchard_home }}/fence/fence.jar
+Restart=on-failure
+RestartSec=5
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

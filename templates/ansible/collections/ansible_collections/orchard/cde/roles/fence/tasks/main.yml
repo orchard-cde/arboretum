@@ -1,0 +1,46 @@
+---
+# NOTE: this task is unconditional as written here — this role covers the
+# release-only install path. docs/superpowers/plans/2026-07-28-local-source-install.md
+# adds `when: orchard_artifact_source == 'release'` to this task (and an
+# equivalent local-copy task) when that plan is implemented.
+- name: Download Fence jar
+  ansible.builtin.get_url:
+    url: "{{ orchard_release_base_url }}/{{ fence_version }}/fence-{{ fence_version }}.jar"
+    dest: "{{ orchard_home }}/fence/fence.jar"
+    mode: "0755"
+    owner: "{{ orchard_user }}"
+    group: "{{ orchard_user }}"
+  notify: restart orchard-fence
+
+- name: Deploy Fence environment file
+  ansible.builtin.template:
+    src: fence.env.j2
+    dest: "{{ orchard_home }}/fence/fence.env"
+    owner: "{{ orchard_user }}"
+    group: "{{ orchard_user }}"
+    mode: "0600"
+  notify: restart orchard-fence
+
+- name: Deploy Fence systemd unit
+  ansible.builtin.template:
+    src: orchard-fence.service.j2
+    dest: /etc/systemd/system/orchard-fence.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: restart orchard-fence
+
+- name: Enable and start Fence service
+  ansible.builtin.systemd:
+    name: orchard-fence
+    daemon_reload: yes
+    enabled: yes
+    state: started
+
+- name: Wait for Fence health endpoint
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ fence_port }}/actuator/health"
+  register: result
+  until: result.status == 200
+  retries: 12
+  delay: 5
