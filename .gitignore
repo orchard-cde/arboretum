@@ -35,3 +35,9 @@ templates/opentofu/**/*.tfstate*
 docs/superpowers
 docs/handoffs
 
+# Local build-from-source staging (see collection README)
+/build/
+
+# Local dev-only build script (not part of the published repo)
+scripts/dev-build-all.sh
+
