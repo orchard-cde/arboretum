@@ -1,5 +1,7 @@
 ---
 trellis_version: v0.4.0
+orchard_artifact_source: release
+local_artifacts_dir: ""
 trellis_port: 8080
 trellis_db_url: jdbc:postgresql://localhost:5432/orchard
 trellis_db_user: orchard
