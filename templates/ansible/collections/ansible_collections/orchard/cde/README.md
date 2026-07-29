@@ -29,6 +29,13 @@ ansible-playbook collections/ansible_collections/orchard/cde/playbooks/site.yml
 | `canopy_version` | `v0.2.0` | Orchard release tag for Canopy |
 | `canopy_port` | `3000` | Canopy UI port |
 | `canopy_core_base_url` | `http://127.0.0.1:8080` | Trellis core origin the Canopy BFF proxies `/api` to (origin only, no `/api` suffix) |
+| `fence_version` | `{{ trellis_version }}` | Orchard release tag for Fence (same release train as Trellis) |
+| `fence_port` | `7779` | Fence authorization server port |
+| `fence_issuer` | `http://localhost/auth` | Public OIDC issuer URL (must match the proxy's `/auth/` prefix) |
+| `fence_client_id` | `orchard-ui` | OAuth2 client ID Canopy uses against Fence |
+| `fence_client_secret` | `CHANGEME` | OAuth2 client secret for the `fence_client_id` client |
+| `fence_redirect_uri` | `http://localhost:3000/callback` | OAuth2 redirect URI registered for the Canopy client |
+| `fence_google_client_id` / `fence_google_client_secret` | `""` | Upstream Google OAuth2 credentials Fence uses to authenticate users |
 | `postgres_db_name` | `orchard` | PostgreSQL database name |
 | `postgres_db_user` | `orchard` | PostgreSQL user name |
 | `postgres_db_password` | `CHANGEME` | PostgreSQL user password |
@@ -161,3 +168,9 @@ Set database passwords and other sensitive vars via:
 - Environment variables in the systemd env files
 
 Never commit secrets to the repository.
+
+This applies to `fence_client_secret`, `fence_google_client_id`, and
+`fence_google_client_secret` the same way it already applies to
+`trellis_db_password` and `postgres_db_password` — these default to
+placeholders and must be overridden per-inventory via one of the methods
+above, never committed as plain values.
