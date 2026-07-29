@@ -1,5 +1,7 @@
 ---
 canopy_version: v0.3.0
+orchard_artifact_source: release
+local_artifacts_dir: ""
 canopy_port: 3000
 # Origin (scheme+host+port, NO /api) of the Trellis core the Canopy BFF proxies
 # /api/** to. orchard-ui-backend reads ORCHARD_CORE_BASE_URL and appends the
