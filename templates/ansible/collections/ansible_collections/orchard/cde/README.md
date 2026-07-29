@@ -43,6 +43,8 @@ ansible-playbook collections/ansible_collections/orchard/cde/playbooks/site.yml
 | `orchard_home` | `/opt/orchard` | Installation directory |
 | `proxy_backends` | see below | List of `{name, path, upstream}` backend services fronted by the proxy |
 | `proxy_tls_cert` / `proxy_tls_key` | `""` | Optional TLS cert/key paths for the proxy |
+| `orchard_artifact_source` | `release` | `release` downloads from GitHub; `local` copies from `local_artifacts_dir` instead |
+| `local_artifacts_dir` | `""` | Directory holding locally built artifacts; required when `orchard_artifact_source=local` |
 
 Override any variable with `--extra-vars`:
 
@@ -68,6 +70,43 @@ On single-host deployments the proxy listens on `:80` and forwards to Trellis
 `proxy_backends` for the `proxy` group so its `upstream` entries point at the
 real backend hosts instead of `127.0.0.1` (see `inventory/multi-host.yml.example`),
 and set `canopy_core_base_url` to the Trellis address.
+
+## Building from source (local testing)
+
+By default (`orchard_artifact_source=release`) `trellis`, `canopy`, and
+`fence` are installed from published GitHub releases. To test an
+unreleased/local build instead, build the three artifacts yourself and
+point `local_artifacts_dir` at the directory holding them:
+
+| Role | Expected filename in `local_artifacts_dir` |
+|---|---|
+| `trellis` | `orchard-server` |
+| `canopy` | `orchard-ui-backend` |
+| `fence` | `fence.jar` |
+
+Minimal example, building by hand:
+
+```sh
+# From the orchard repo
+# nativeCompile is slow (~5-10 min on first run, GraalVM ahead-of-time
+# compilation) — this is expected, not a hang.
+./gradlew :trellis:nativeCompile :fence:bootJar
+mkdir -p /path/to/arboretum/build
+cp trellis/build/native/nativeCompile/orchard-server /path/to/arboretum/build/
+cp fence/build/libs/fence-*.jar /path/to/arboretum/build/fence.jar
+
+# From the orchard-ui repo
+./gradlew :backend:nativeCompile
+cp backend/build/native/nativeCompile/orchard-ui-backend /path/to/arboretum/build/
+
+# From arboretum
+ansible-playbook collections/ansible_collections/orchard/cde/playbooks/site.yml \
+  -e orchard_artifact_source=local \
+  -e local_artifacts_dir=/path/to/arboretum/build
+```
+
+`-e` extra-vars take precedence over each role's own `local_artifacts_dir`
+default, so one flag applies to all three roles in the same run.
 
 ### External database (e.g. AWS RDS)
 
