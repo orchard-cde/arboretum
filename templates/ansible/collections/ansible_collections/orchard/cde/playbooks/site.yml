@@ -1,4 +1,5 @@
 ---
 - ansible.builtin.import_playbook: trellis.yml
 - ansible.builtin.import_playbook: canopy.yml
+- ansible.builtin.import_playbook: fence.yml
 - ansible.builtin.import_playbook: proxy.yml

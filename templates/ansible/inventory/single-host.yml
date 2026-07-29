@@ -12,6 +12,9 @@ all:
     canopy:
       hosts:
         orchard-host: {}
+    fence:
+      hosts:
+        orchard-host: {}
     proxy:
       hosts:
         orchard-host: {}

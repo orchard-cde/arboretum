@@ -9,19 +9,28 @@ canopy:
     canopy-node-1:
       ansible_host: 10.0.0.2
       ansible_user: ubuntu
+fence:
+  hosts:
+    fence-node-1:
+      ansible_host: 10.0.0.4
+      ansible_user: ubuntu
 proxy:
   hosts:
     proxy-node-1:
       ansible_host: 10.0.0.3
       ansible_user: ubuntu
       # Backends default to 127.0.0.1, which only works when proxy shares a
-      # host with trellis. Point it at the real trellis node instead:
+      # host with trellis/fence. Point them at the real nodes instead:
       proxy_backends:
         - name: trellis
           path: /api/
           upstream: "10.0.0.1:8080"
+        - name: fence
+          path: /auth/
+          upstream: "10.0.0.4:7779"
 orchard:
   children:
     trellis: {}
     canopy: {}
+    fence: {}
     proxy: {}
