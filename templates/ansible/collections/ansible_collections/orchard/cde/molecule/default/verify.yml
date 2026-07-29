@@ -59,3 +59,22 @@
       when:
         - _dev_kvm_check.stat.exists
         - "'kvm' not in _orchard_groups.stdout.split()"
+
+    - name: Check fence.jar was downloaded
+      ansible.builtin.stat:
+        path: "{{ orchard_home }}/fence/fence.jar"
+      register: _fence_jar
+      vars:
+        orchard_home: /opt/orchard
+      failed_when: not _fence_jar.stat.exists
+
+    - name: Check orchard-fence systemd unit is enabled
+      ansible.builtin.command: systemctl is-enabled orchard-fence
+      changed_when: false
+      failed_when: false
+      register: _fence_enabled
+
+    - name: Fail if orchard-fence unit is not enabled
+      ansible.builtin.fail:
+        msg: "orchard-fence systemd unit is not enabled"
+      when: _fence_enabled.stdout != "enabled"
