@@ -1,5 +1,7 @@
 ---
 fence_version: "{{ trellis_version }}"
+orchard_artifact_source: release
+local_artifacts_dir: ""
 fence_port: 7779
 fence_issuer: "http://localhost/auth"
 fence_client_id: orchard-ui
