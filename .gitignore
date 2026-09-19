@@ -41,3 +41,4 @@ docs/handoffs
 # Local dev-only build script (not part of the published repo)
 scripts/dev-build-all.sh
 
+.ansible/
