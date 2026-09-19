@@ -21,12 +21,12 @@ ansible-playbook collections/ansible_collections/orchard/cde/playbooks/site.yml
 
 | Variable | Default | Description |
 |---|---|---|---|
-| `trellis_version` | `v0.2.0` | Orchard release tag for Trellis |
+| `trellis_version` | `v0.5.0` | Orchard release tag for Trellis |
 | `trellis_port` | `8080` | Trellis server port |
 | `trellis_db_url` | `jdbc:postgresql://localhost:5432/orchard` | Trellis database JDBC URL |
 | `trellis_db_user` | `orchard` | Trellis database user |
 | `trellis_db_password` | `CHANGEME` | Trellis database password |
-| `canopy_version` | `v0.2.0` | Orchard release tag for Canopy |
+| `canopy_version` | `v0.4.0` | Orchard release tag for Canopy |
 | `canopy_port` | `3000` | Canopy UI port |
 | `canopy_core_base_url` | `http://127.0.0.1:8080` | Trellis core origin the Canopy BFF proxies `/api` to (origin only, no `/api` suffix) |
 | `fence_version` | `{{ trellis_version }}` | Orchard release tag for Fence (same release train as Trellis) |
@@ -35,7 +35,7 @@ ansible-playbook collections/ansible_collections/orchard/cde/playbooks/site.yml
 | `fence_client_id` | `orchard-ui` | OAuth2 client ID Canopy uses against Fence |
 | `fence_client_secret` | `CHANGEME` | OAuth2 client secret for the `fence_client_id` client |
 | `fence_redirect_uri` | `http://localhost:3000/callback` | OAuth2 redirect URI registered for the Canopy client |
-| `fence_google_client_id` / `fence_google_client_secret` | `""` | Upstream Google OAuth2 credentials Fence uses to authenticate users |
+| `fence_google_client_id` / `fence_google_client_secret` | `""` | Upstream Google OAuth2 credentials Fence uses to authenticate users. Left empty, Fence runs in standalone mode (see below) instead of failing to start |
 | `postgres_db_name` | `orchard` | PostgreSQL database name |
 | `postgres_db_user` | `orchard` | PostgreSQL user name |
 | `postgres_db_password` | `CHANGEME` | PostgreSQL user password |
@@ -46,10 +46,20 @@ ansible-playbook collections/ansible_collections/orchard/cde/playbooks/site.yml
 | `orchard_artifact_source` | `release` | `release` downloads from GitHub; `local` copies from `local_artifacts_dir` instead |
 | `local_artifacts_dir` | `""` | Directory holding locally built artifacts; required when `orchard_artifact_source=local` |
 
+**Fence standalone mode:** if `fence_google_client_id` or `fence_google_client_secret`
+is empty, the `fence` role sets `SPRING_PROFILES_ACTIVE=standalone`, which activates
+Fence's `standalone` Spring profile — it authenticates every request as a fixed
+`dev@localhost` principal instead of requiring a real upstream Google OAuth2 login.
+This is inferred from absent credentials specifically for this collection's dev/test
+deployments — it is a deliberate trade-off, not a hardened default: a real deployment
+that forgets to set Google credentials will silently come up in standalone mode
+rather than failing loudly. Set both `fence_google_client_id` and
+`fence_google_client_secret` to disable it.
+
 Override any variable with `--extra-vars`:
 
 ```sh
-ansible-playbook ... --extra-vars "trellis_port=9090 trellis_version=v0.2.0"
+ansible-playbook ... --extra-vars "trellis_port=9090 trellis_version=v0.5.0"
 ```
 
 ## Reverse proxy

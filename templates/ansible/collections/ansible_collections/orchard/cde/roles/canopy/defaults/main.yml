@@ -1,5 +1,5 @@
 ---
-canopy_version: v0.3.0
+canopy_version: v0.4.0
 orchard_artifact_source: release
 local_artifacts_dir: ""
 canopy_port: 3000
