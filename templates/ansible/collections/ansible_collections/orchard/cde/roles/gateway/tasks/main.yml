@@ -1,0 +1,96 @@
+---
+- name: Validate gateway_oauth2_client_secret is provided
+  ansible.builtin.fail:
+    msg: "gateway_oauth2_client_secret is required (deployment will fail without OAuth2 credentials for Trellis)"
+  when: gateway_oauth2_client_secret == ""
+
+- name: Fail if local source requested but artifacts dir not set
+  ansible.builtin.fail:
+    msg: "local_artifacts_dir must be set when orchard_artifact_source == 'local'"
+  when: orchard_artifact_source == 'local' and local_artifacts_dir | length == 0
+
+- name: Download Gateway JAR from release
+  ansible.builtin.get_url:
+    url: "{{ orchard_release_base_url }}/{{ gateway_version }}/gateway-{{ gateway_version }}.jar"
+    dest: "{{ gateway_home }}/gateway.jar"
+    mode: "0644"
+  when: orchard_artifact_source == 'release'
+  notify: restart orchard-gateway
+
+- name: Copy locally built Gateway JAR
+  ansible.builtin.copy:
+    src: "{{ local_artifacts_dir }}/gateway.jar"
+    dest: "{{ gateway_home }}/gateway.jar"
+    remote_src: no
+    owner: "{{ gateway_user }}"
+    group: "{{ gateway_user }}"
+    mode: "0644"
+  when: orchard_artifact_source == 'local'
+
+- name: Ensure Gateway JAR is readable
+  ansible.builtin.file:
+    path: "{{ gateway_home }}/gateway.jar"
+    owner: "{{ gateway_user }}"
+    group: "{{ gateway_user }}"
+    mode: "0644"
+
+- name: Ensure Gateway has access to internal SSH key directory
+  ansible.builtin.file:
+    path: "{{ gateway_internal_ssh_key_path | dirname }}"
+    state: directory
+    owner: "{{ gateway_user }}"
+    group: "{{ gateway_user }}"
+    mode: "0700"
+
+- name: Check if Gateway host key exists
+  ansible.builtin.stat:
+    path: "{{ gateway_host_key_path }}"
+  register: host_key_stat
+
+- name: Generate Gateway SSH host key if missing
+  ansible.builtin.shell:
+    cmd: "ssh-keygen -t ed25519 -f {{ gateway_host_key_path }} -N ''"
+  become: yes
+  become_user: "{{ gateway_user }}"
+  when: not host_key_stat.stat.exists
+
+- name: Set Gateway host key permissions
+  ansible.builtin.file:
+    path: "{{ gateway_host_key_path }}"
+    owner: "{{ gateway_user }}"
+    group: "{{ gateway_user }}"
+    mode: "0600"
+
+- name: Deploy Gateway environment file
+  ansible.builtin.template:
+    src: gateway.env.j2
+    dest: "{{ gateway_home }}/gateway.env"
+    owner: "{{ gateway_user }}"
+    group: "{{ gateway_user }}"
+    mode: "0600"
+  notify: restart orchard-gateway
+
+- name: Deploy Gateway systemd unit
+  ansible.builtin.template:
+    src: orchard-gateway.service.j2
+    dest: /etc/systemd/system/orchard-gateway.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: restart orchard-gateway
+
+- name: Enable and start Gateway service
+  ansible.builtin.systemd:
+    name: orchard-gateway
+    daemon_reload: yes
+    enabled: yes
+    state: started
+
+- name: Wait for Gateway health endpoint
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ gateway_admin_port }}/actuator/health"
+    validate_certs: no
+  register: result
+  until: result.status == 200
+  retries: 12
+  delay: 5
