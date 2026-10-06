@@ -11,7 +11,7 @@
 
 - name: Download Gateway JAR from release
   ansible.builtin.get_url:
-    url: "{{ orchard_release_base_url }}/{{ gateway_version }}/gateway-{{ gateway_version }}.jar"
+    url: "{{ orchard_release_base_url }}/{{ gateway_version }}/gateway-{{ gateway_version | regex_replace('^v', '') }}.jar"
     dest: "{{ gateway_home }}/gateway.jar"
     mode: "0644"
   when: orchard_artifact_source == 'release'

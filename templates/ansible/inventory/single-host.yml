@@ -15,6 +15,9 @@ all:
     fence:
       hosts:
         orchard-host: {}
+    gateway:
+      hosts:
+        orchard-host: {}
     proxy:
       hosts:
         orchard-host: {}
