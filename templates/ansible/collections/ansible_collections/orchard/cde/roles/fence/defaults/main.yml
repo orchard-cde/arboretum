@@ -10,6 +10,7 @@ fence_port: 7779
 fence_issuer: "http://localhost/auth"
 fence_client_id: orchard-ui
 fence_client_secret: CHANGEME
+fence_gateway_client_secret: ""
 fence_redirect_uri: "http://localhost:3000/callback"
 fence_google_client_id: ""
 fence_google_client_secret: ""
