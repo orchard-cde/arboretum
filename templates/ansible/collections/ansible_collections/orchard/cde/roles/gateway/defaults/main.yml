@@ -1,0 +1,17 @@
+---
+gateway_version: v0.5.0
+gateway_port: 2222
+gateway_admin_port: 8081
+gateway_home: "{{ orchard_home }}/gateway"
+gateway_user: "{{ orchard_user }}"
+gateway_trellis_base_url: "http://localhost:8080"
+gateway_fence_issuer_uri: "http://localhost:7779"
+gateway_oauth2_client_id: "orchard-gateway"
+gateway_oauth2_client_secret: ""
+gateway_host_key_path: "{{ orchard_home }}/gateway/gateway-host-key"
+gateway_internal_ssh_key_path: "{{ orchard_home }}/.ssh/orchard_ed25519"
+orchard_artifact_source: release
+local_artifacts_dir: ""
+orchard_home: /opt/orchard
+orchard_user: orchard
+orchard_release_base_url: https://github.com/orchard-cde/orchard/releases/download
