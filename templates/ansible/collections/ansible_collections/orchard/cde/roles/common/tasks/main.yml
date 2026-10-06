@@ -41,6 +41,7 @@
     - "{{ orchard_home }}/trellis"
     - "{{ orchard_home }}/canopy"
     - "{{ orchard_home }}/fence"
+    - "{{ orchard_home }}/gateway"
 
 - name: Create apt keyrings directory
   ansible.builtin.file:
