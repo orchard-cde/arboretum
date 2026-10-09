@@ -5,10 +5,12 @@ out="$(mktemp -d)"
 logfile="$out.log"
 trap 'rm -rf "$out" "$logfile"' EXIT
 cd "$here/.."
-if ! ansible-playbook -i localhost, tests/render-linux.yml -e "render_out=$out" </dev/null >"$logfile" 2>&1; then
-  cat "$logfile" >&2
-  exit 1
-fi
+for role in trellis canopy fence gateway proxy; do
+  if ! ansible-playbook -i localhost, tests/render-linux.yml -e "render_out=$out render_role=$role" </dev/null >"$logfile" 2>&1; then
+    cat "$logfile" >&2
+    exit 1
+  fi
+done
 if [[ "${1:-}" == "--update" ]]; then
   rm -rf "$here/golden/linux"
   mkdir -p "$here/golden/linux"

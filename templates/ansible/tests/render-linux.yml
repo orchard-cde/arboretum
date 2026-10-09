@@ -1,5 +1,5 @@
 ---
-- name: Render Linux artifacts from role defaults
+- name: Render one role's Linux artifacts from common plus that role's defaults
   hosts: localhost
   connection: local
   gather_facts: false
@@ -11,13 +11,14 @@
     - name: Load role defaults
       ansible.builtin.include_vars:
         file: "{{ collection_root }}/roles/{{ item }}/defaults/main.yml"
-      loop: [common, postgres, trellis, canopy, fence, gateway, proxy]
+      loop: "{{ ['common', render_role] }}"
 
     - name: Render role templates
       ansible.builtin.template:
         src: "{{ collection_root }}/roles/{{ item.role }}/templates/{{ item.src }}"
         dest: "{{ render_out }}/{{ item.role }}--{{ item.src | regex_replace('\\.j2$', '') }}"
         mode: "0644"
+      when: item.role == render_role
       loop:
         - {role: trellis, src: orchard-trellis.service.j2}
         - {role: trellis, src: trellis.env.j2}
