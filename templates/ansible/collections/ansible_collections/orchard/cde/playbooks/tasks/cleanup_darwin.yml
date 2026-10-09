@@ -1,0 +1,50 @@
+---
+- name: Resolve the macOS Orchard home
+  ansible.builtin.set_fact:
+    _cleanup_orchard_home: "{{ orchard_home | default(ansible_env.HOME ~ '/Library/Orchard') }}"
+
+- name: Refuse to remove an unsafe Orchard home
+  ansible.builtin.assert:
+    that:
+      - _cleanup_orchard_home | length > 1
+      - _cleanup_orchard_home | regex_replace('/+$', '') not in ['', ansible_env.HOME | regex_replace('/+$', '')]
+    fail_msg: "Refusing to remove orchard_home={{ _cleanup_orchard_home }}"
+
+- name: Unload Orchard launchd agents
+  ansible.builtin.command: launchctl bootout gui/{{ ansible_user_uid }}/dev.orchard.{{ item }}
+  loop: [trellis, canopy, fence, gateway, proxy]
+  register: _cleanup_bootout
+  changed_when: _cleanup_bootout.rc == 0
+  failed_when: false
+
+- name: Remove Orchard launchd agent plists
+  ansible.builtin.file:
+    path: "{{ ansible_env.HOME }}/Library/LaunchAgents/dev.orchard.{{ item }}.plist"
+    state: absent
+  loop: [trellis, canopy, fence, gateway, proxy]
+
+- name: Drop Orchard database and role
+  module_defaults:
+    group/community.postgresql.all:
+      login_user: "{{ postgres_login_user | default(ansible_user_id) }}"
+      login_host: "{{ postgres_login_host | default('') }}"
+      login_unix_socket: "{{ postgres_login_unix_socket | default('') }}"
+      login_port: "{{ postgres_login_port | default(5432) }}"
+  block:
+    - name: Drop orchard database
+      community.postgresql.postgresql_db:
+        name: "{{ postgres_db_name | default('orchard') }}"
+        state: absent
+      failed_when: false
+
+    - name: Drop orchard database user
+      community.postgresql.postgresql_user:
+        login_db: postgres
+        name: "{{ postgres_db_user | default('orchard') }}"
+        state: absent
+      failed_when: false
+
+- name: Remove Orchard home directory
+  ansible.builtin.file:
+    path: "{{ _cleanup_orchard_home }}"
+    state: absent
