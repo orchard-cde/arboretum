@@ -38,6 +38,9 @@
     svc_exec: ["{{ orchard_java_bin }}", "-jar", "{{ orchard_home }}/fence/fence.jar"]
     svc_env: "{{ _fence_launchd_env }}"
 
+- name: Restart Fence now if its jar changed
+  ansible.builtin.meta: flush_handlers
+
 - name: Wait for Fence health endpoint
   ansible.builtin.uri:
     url: "http://127.0.0.1:{{ fence_port }}/actuator/health"

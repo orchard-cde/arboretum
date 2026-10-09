@@ -64,6 +64,9 @@
     svc_exec: ["{{ orchard_java_bin }}", "-jar", "{{ gateway_home }}/gateway.jar"]
     svc_env: "{{ _gateway_launchd_env }}"
 
+- name: Restart Gateway now if its jar changed
+  ansible.builtin.meta: flush_handlers
+
 - name: Wait for Gateway health endpoint
   ansible.builtin.uri:
     url: "http://127.0.0.1:{{ gateway_admin_port }}/actuator/health"
