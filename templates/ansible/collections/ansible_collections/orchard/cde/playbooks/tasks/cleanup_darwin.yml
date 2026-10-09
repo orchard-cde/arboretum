@@ -1,14 +1,22 @@
 ---
 - name: Resolve the macOS Orchard home
   ansible.builtin.set_fact:
-    _cleanup_orchard_home: "{{ orchard_home | default(ansible_env.HOME ~ '/Library/Orchard') }}"
+    _cleanup_orchard_home_raw: "{{ (orchard_home | default(ansible_env.HOME ~ '/Library/Orchard')) | expanduser }}"
+    _cleanup_orchard_home: "{{ (orchard_home | default(ansible_env.HOME ~ '/Library/Orchard')) | expanduser | realpath }}"
+    _cleanup_user_home: "{{ ansible_env.HOME | realpath }}"
 
 - name: Refuse to remove an unsafe Orchard home
   ansible.builtin.assert:
     that:
-      - _cleanup_orchard_home | length > 1
-      - _cleanup_orchard_home | regex_replace('/+$', '') not in ['', ansible_env.HOME | regex_replace('/+$', '')]
-    fail_msg: "Refusing to remove orchard_home={{ _cleanup_orchard_home }}"
+      - _cleanup_orchard_home_raw is match('^/.')
+      - _cleanup_orchard_home != _cleanup_user_home
+      - _cleanup_orchard_home != _cleanup_user_home ~ '/Library'
+      - not (_cleanup_user_home | regex_replace('/+$', '')).startswith(_cleanup_orchard_home | regex_replace('/+$', '') ~ '/')
+      - (_cleanup_orchard_home.startswith(_cleanup_user_home ~ '/')) or (orchard_cleanup_allow_outside_home | default(false) | bool)
+    fail_msg: >-
+      Refusing to remove orchard_home={{ _cleanup_orchard_home }}: it must be an absolute path
+      inside {{ _cleanup_user_home }}, not the home directory, ~/Library, or an ancestor of home.
+      Set orchard_cleanup_allow_outside_home=true to permit a path outside home.
 
 - name: Unload Orchard launchd agents
   ansible.builtin.command: launchctl bootout gui/{{ ansible_user_uid }}/dev.orchard.{{ item }}
@@ -35,14 +43,26 @@
       community.postgresql.postgresql_db:
         name: "{{ postgres_db_name | default('orchard') }}"
         state: absent
+      register: _cleanup_drop_db
       failed_when: false
+
+    - name: Report orchard database drop failure
+      ansible.builtin.debug:
+        msg: "WARNING: could not drop database: {{ _cleanup_drop_db.msg }}"
+      when: _cleanup_drop_db.failed | default(false) or _cleanup_drop_db.msg is defined
 
     - name: Drop orchard database user
       community.postgresql.postgresql_user:
         login_db: postgres
         name: "{{ postgres_db_user | default('orchard') }}"
         state: absent
+      register: _cleanup_drop_user
       failed_when: false
+
+    - name: Report orchard database user drop failure
+      ansible.builtin.debug:
+        msg: "WARNING: could not drop database user: {{ _cleanup_drop_user.msg }}"
+      when: _cleanup_drop_user.failed | default(false) or _cleanup_drop_user.msg is defined
 
 - name: Remove Orchard home directory
   ansible.builtin.file:
