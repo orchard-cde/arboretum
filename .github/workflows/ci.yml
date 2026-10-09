@@ -50,6 +50,14 @@ jobs:
         run: uv tool run ansible-lint collections/ansible_collections/orchard/cde/
       - name: Syntax check playbooks
         run: uv tool run --from ansible-core ansible-playbook --syntax-check collections/ansible_collections/orchard/cde/playbooks/*.yml
+      - name: Put uv tools on PATH
+        run: |
+          uv tool install 'ansible-core>=2.16' --force
+          echo "$(uv tool dir --bin)" >> "$GITHUB_PATH"
+      - name: Linux render regression check
+        run: tests/check-linux-golden.sh
+      - name: Unit tests
+        run: uvx pytest tests/unit -q
 
   opentofu:
     name: OpenTofu validate
@@ -68,3 +76,38 @@ jobs:
         run: tofu init -backend=false
       - name: Validate
         run: tofu validate
+
+  ansible-macos-check:
+    name: Ansible macOS check
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: templates/ansible
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0  # v7.0.0
+      - name: Install uv
+        uses: astral-sh/setup-uv@2af22b5b2dcfc0729ee842c635f300f1fc5a9e9a  # v5.0.0
+        with:
+          enable-cache: false
+      - name: Install ansible-core
+        run: |
+          uv tool install 'ansible-core>=2.16'
+          echo "$(uv tool dir --bin)" >> "$GITHUB_PATH"
+      - name: Install collection dependencies
+        run: ansible-galaxy collection install -r requirements.yml
+      - name: launchd plist render check
+        run: tests/check-macos-render.sh
+      - name: Check-mode run of site.yml on the Darwin path
+        run: |
+          root="$(mktemp -d)"
+          trap 'rm -rf "$root"' EXIT
+          mkdir -p "$HOME/Library/LaunchAgents" "$root/artifacts" "$root/orchard"/{trellis,canopy,fence,gateway,proxy/tmp,logs}
+          touch "$root/artifacts"/{orchard-server.jar,orchard-ui-backend,fence.jar,gateway.jar}
+          ansible-playbook --check -i inventory/macos-local.yml \
+            collections/ansible_collections/orchard/cde/playbooks/site.yml \
+            --skip-tags postgres \
+            -e orchard_preflight=false -e orchard_java_bin=/usr/bin/java \
+            -e orchard_nginx_bin=/usr/bin/false \
+            -e orchard_home="$root/orchard" \
+            -e orchard_artifact_source=local -e local_artifacts_dir="$root/artifacts" \
+            -e gateway_oauth2_client_secret=ci-placeholder
