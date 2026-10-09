@@ -4,3 +4,10 @@
     name: orchard-gateway
     state: restarted
     daemon_reload: yes
+  when: ansible_system == 'Linux'
+
+- name: restart orchard-gateway (launchd)
+  ansible.builtin.command: launchctl kickstart -k gui/{{ ansible_user_uid }}/dev.orchard.gateway
+  listen: restart orchard-gateway
+  changed_when: true
+  when: ansible_system == 'Darwin'

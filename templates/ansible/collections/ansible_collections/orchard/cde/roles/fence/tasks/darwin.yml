@@ -1,0 +1,48 @@
+---
+- name: Fail if local source requested but artifacts dir not set
+  ansible.builtin.fail:
+    msg: "local_artifacts_dir must be set when orchard_artifact_source == 'local'"
+  when: orchard_artifact_source == 'local' and local_artifacts_dir | length == 0
+
+- name: Download Fence jar
+  ansible.builtin.get_url:
+    url: "{{ orchard_release_base_url }}/{{ fence_version }}/fence-{{ fence_version | regex_replace('^v', '') }}.jar"
+    dest: "{{ orchard_home }}/fence/fence.jar"
+    owner: "{{ orchard_user }}"
+    group: "{{ orchard_group }}"
+    mode: "0644"
+  when: orchard_artifact_source == 'release'
+  notify: restart orchard-fence
+
+- name: Copy locally built Fence jar
+  ansible.builtin.copy:
+    src: "{{ local_artifacts_dir }}/fence.jar"
+    dest: "{{ orchard_home }}/fence/fence.jar"
+    owner: "{{ orchard_user }}"
+    group: "{{ orchard_group }}"
+    mode: "0644"
+  when: orchard_artifact_source == 'local'
+  notify: restart orchard-fence
+
+- name: Build Fence launchd environment
+  ansible.builtin.set_fact:
+    _fence_launchd_env: "{{ lookup('ansible.builtin.template', 'fence.env.j2') | orchard.cde.env_file_to_dict }}"
+  no_log: true
+
+- name: Run Fence under launchd
+  ansible.builtin.import_role:
+    name: orchard.cde.orchard_service
+  vars:
+    svc_name: fence
+    svc_workdir: "{{ orchard_home }}/fence"
+    svc_exec: ["{{ orchard_java_bin }}", "-jar", "{{ orchard_home }}/fence/fence.jar"]
+    svc_env: "{{ _fence_launchd_env }}"
+
+- name: Wait for Fence health endpoint
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ fence_port }}/actuator/health"
+  register: result
+  until: result.status == 200
+  retries: 12
+  delay: 5
+  when: not ansible_check_mode
