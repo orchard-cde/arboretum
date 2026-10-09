@@ -1,0 +1,71 @@
+---
+- name: Fail if a Trellis release install is requested on macOS
+  ansible.builtin.fail:
+    msg: >-
+      Trellis has no macOS release binary. In the orchard repo run
+      `./gradlew :trellis:bootJar`, copy the non "-plain" jar from
+      trellis/build/libs/ to <dir>/orchard-server.jar (or a native build to
+      <dir>/orchard-server), then re-run with -e orchard_artifact_source=local
+      -e local_artifacts_dir=<dir>. See guides/ansible-macos-local.md.
+  when: orchard_artifact_source != 'local'
+
+- name: Fail if local source requested but artifacts dir not set
+  ansible.builtin.fail:
+    msg: "local_artifacts_dir must be set when orchard_artifact_source == 'local'"
+  when: local_artifacts_dir | length == 0
+
+- name: Look for locally built Trellis artifacts
+  ansible.builtin.stat:
+    path: "{{ local_artifacts_dir }}/{{ item }}"
+  loop: [orchard-server, orchard-server.jar]
+  register: _trellis_artifacts
+
+- name: Choose the Trellis artifact, preferring native
+  ansible.builtin.set_fact:
+    _trellis_artifact: "{{ _trellis_artifacts.results | selectattr('stat.exists') | map(attribute='item') | first | default('') }}"
+
+- name: Fail if no Trellis artifact was found
+  ansible.builtin.fail:
+    msg: >-
+      Neither orchard-server nor orchard-server.jar found in {{ local_artifacts_dir }}.
+      Build one with `./gradlew :trellis:bootJar` in the orchard repo.
+  when: _trellis_artifact | length == 0
+
+- name: Copy locally built Trellis artifact
+  ansible.builtin.copy:
+    src: "{{ local_artifacts_dir }}/{{ _trellis_artifact }}"
+    dest: "{{ orchard_home }}/trellis/{{ _trellis_artifact }}"
+    owner: "{{ orchard_user }}"
+    group: "{{ orchard_group }}"
+    mode: "0755"
+  notify: restart orchard-trellis
+
+- name: Build Trellis launchd environment
+  ansible.builtin.set_fact:
+    _trellis_launchd_env: "{{ lookup('ansible.builtin.template', 'trellis.env.j2') | orchard.cde.env_file_to_dict }}"
+  no_log: true
+
+- name: Run Trellis under launchd
+  ansible.builtin.import_role:
+    name: orchard.cde.orchard_service
+  vars:
+    svc_name: trellis
+    svc_workdir: "{{ orchard_home }}/trellis"
+    svc_exec: >-
+      {{ [orchard_home ~ '/trellis/orchard-server']
+         if _trellis_artifact == 'orchard-server'
+         else [orchard_java_bin, '-jar', orchard_home ~ '/trellis/orchard-server.jar'] }}
+    svc_env: "{{ _trellis_launchd_env }}"
+
+- name: Restart Trellis now if its artifact changed
+  ansible.builtin.meta: flush_handlers
+
+- name: Wait for Trellis health endpoint
+  ansible.builtin.uri:
+    url: "{{ 'https' if trellis_tls_cert else 'http' }}://127.0.0.1:{{ trellis_port }}/actuator/health"
+    validate_certs: no
+  register: result
+  until: result.status == 200
+  retries: 24
+  delay: 5
+  when: not ansible_check_mode
