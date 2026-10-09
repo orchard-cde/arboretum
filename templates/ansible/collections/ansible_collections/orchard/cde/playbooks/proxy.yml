@@ -7,8 +7,10 @@
     - name: Gather facts
       ansible.builtin.setup:
       become: no
+      tags: [always]
     - name: Detect sudo-rs and prefer classic sudo for become
       ansible.builtin.import_tasks: tasks/detect_sudo_rs.yml
+      tags: [always]
   roles:
     - role: common
       tags: [common]
