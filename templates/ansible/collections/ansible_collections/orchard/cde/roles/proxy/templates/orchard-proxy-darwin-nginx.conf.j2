@@ -1,0 +1,18 @@
+worker_processes 1;
+pid {{ orchard_home }}/proxy/nginx.pid;
+error_log {{ orchard_home }}/logs/proxy-error.log;
+
+events {
+    worker_connections 256;
+}
+
+http {
+    access_log {{ orchard_home }}/logs/proxy-access.log;
+    client_body_temp_path {{ orchard_home }}/proxy/tmp/client_body;
+    proxy_temp_path {{ orchard_home }}/proxy/tmp/proxy;
+    fastcgi_temp_path {{ orchard_home }}/proxy/tmp/fastcgi;
+    uwsgi_temp_path {{ orchard_home }}/proxy/tmp/uwsgi;
+    scgi_temp_path {{ orchard_home }}/proxy/tmp/scgi;
+
+    include {{ orchard_home }}/proxy/orchard-proxy.conf;
+}

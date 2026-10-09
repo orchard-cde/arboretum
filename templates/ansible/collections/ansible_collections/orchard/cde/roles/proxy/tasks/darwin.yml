@@ -1,0 +1,64 @@
+---
+- name: Look for nginx in Homebrew prefixes
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  loop: [/opt/homebrew/bin/nginx, /usr/local/bin/nginx]
+  register: _proxy_nginx_candidates
+  when: orchard_nginx_bin | length == 0
+
+- name: Use the first nginx found
+  ansible.builtin.set_fact:
+    orchard_nginx_bin: "{{ _proxy_nginx_candidates.results | selectattr('stat.exists', 'defined') | selectattr('stat.exists') | map(attribute='item') | first | default('') }}"
+  when: orchard_nginx_bin | length == 0
+
+- name: Fail if nginx is missing
+  ansible.builtin.fail:
+    msg: "nginx not found in /opt/homebrew/bin or /usr/local/bin. Install it with `brew install nginx`, or set orchard_nginx_bin."
+  when:
+    - orchard_preflight | bool
+    - orchard_nginx_bin | length == 0
+
+- name: Create proxy directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: "{{ orchard_user }}"
+    group: "{{ orchard_group }}"
+    mode: "0755"
+  loop:
+    - "{{ orchard_home }}/proxy"
+    - "{{ orchard_home }}/proxy/tmp"
+    - "{{ orchard_home }}/logs"
+
+- name: Deploy Orchard proxy vhost
+  ansible.builtin.template:
+    src: orchard-proxy.conf.j2
+    dest: "{{ orchard_home }}/proxy/orchard-proxy.conf"
+    mode: "0644"
+  notify: reload nginx
+
+- name: Deploy standalone nginx config
+  ansible.builtin.template:
+    src: orchard-proxy-darwin-nginx.conf.j2
+    dest: "{{ orchard_home }}/proxy/nginx.conf"
+    mode: "0644"
+    validate: "{{ (orchard_nginx_bin ~ ' -t -q -c %s') if orchard_preflight | bool else omit }}"
+  notify: reload nginx
+
+- name: Run nginx under launchd
+  ansible.builtin.import_role:
+    name: orchard.cde.orchard_service
+  vars:
+    svc_name: proxy
+    svc_workdir: "{{ orchard_home }}/proxy"
+    svc_exec: ["{{ orchard_nginx_bin }}", "-c", "{{ orchard_home }}/proxy/nginx.conf", "-g", "daemon off;"]
+
+- name: Restart the proxy now if its config changed
+  ansible.builtin.meta: flush_handlers
+
+- name: Wait for the proxy to listen
+  ansible.builtin.wait_for:
+    host: 127.0.0.1
+    port: "{{ proxy_http_port }}"
+    timeout: 30
+  when: not ansible_check_mode
