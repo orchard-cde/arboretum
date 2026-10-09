@@ -1,0 +1,30 @@
+---
+- name: Render Linux artifacts from role defaults
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    ansible_system: Linux
+    ansible_architecture: x86_64
+    collection_root: "{{ playbook_dir }}/../collections/ansible_collections/orchard/cde"
+  tasks:
+    - name: Load role defaults
+      ansible.builtin.include_vars:
+        file: "{{ collection_root }}/roles/{{ item }}/defaults/main.yml"
+      loop: [common, postgres, trellis, canopy, fence, gateway, proxy]
+
+    - name: Render role templates
+      ansible.builtin.template:
+        src: "{{ collection_root }}/roles/{{ item.role }}/templates/{{ item.src }}"
+        dest: "{{ render_out }}/{{ item.role }}--{{ item.src | regex_replace('\\.j2$', '') }}"
+        mode: "0644"
+      loop:
+        - {role: trellis, src: orchard-trellis.service.j2}
+        - {role: trellis, src: trellis.env.j2}
+        - {role: canopy, src: orchard-canopy.service.j2}
+        - {role: canopy, src: canopy.env.j2}
+        - {role: fence, src: orchard-fence.service.j2}
+        - {role: fence, src: fence.env.j2}
+        - {role: gateway, src: orchard-gateway.service.j2}
+        - {role: gateway, src: gateway.env.j2}
+        - {role: proxy, src: orchard-proxy.conf.j2}

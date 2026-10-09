@@ -1,0 +1,17 @@
+[Unit]
+Description=Orchard Grove SSH Gateway
+After=network.target orchard-fence.service orchard-trellis.service
+
+[Service]
+Type=simple
+User=orchard
+Group=orchard
+WorkingDirectory=/opt/orchard/gateway
+EnvironmentFile=/opt/orchard/gateway/gateway.env
+ExecStart=/usr/bin/java -jar /opt/orchard/gateway/gateway.jar
+Restart=on-failure
+RestartSec=5
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target
