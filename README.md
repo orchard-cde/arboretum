@@ -25,7 +25,7 @@ Choose the template that matches where you want to run Orchard:
 
 | Form factor | When to use it | Status |
 |---|---|---|
-| **Ansible** | You manage infrastructure with Ansible playbooks. | 🚧 The fourth template — ready now. |
+| **Ansible** | You manage infrastructure with Ansible playbooks — Linux hosts, or your own Mac ([guide](guides/ansible-macos-local.md)). | 🚧 The fourth template — ready now. |
 | **OpenTofu** | Stand up Orchard as infrastructure-as-code on AWS (ALB + single instance + RDS). | ✅ Available — [guide](guides/opentofu-aws-single-host.md). |
 | **Helm / Kubernetes** | You already run a cluster. | 🌱 Next. |
 | **Shell bootstrap** | A fresh single VM, no orchestrator. | 🌱 Planned. |

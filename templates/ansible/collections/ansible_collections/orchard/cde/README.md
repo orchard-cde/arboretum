@@ -10,6 +10,10 @@ Deploy [Orchard](https://github.com/orchard-cde/orchard) using Ansible.
 - Root or sudo access on the target
 - PostgreSQL is installed and configured automatically by the `postgres` role
 
+On macOS (Apple Silicon, personal dev box) see
+[`guides/ansible-macos-local.md`](../../../../../../guides/ansible-macos-local.md).
+On WSL2, systemd must be enabled (`[boot] systemd=true` in `/etc/wsl.conf`).
+
 ## Quick start (single host)
 
 ```sh
@@ -43,6 +47,12 @@ ansible-playbook collections/ansible_collections/orchard/cde/playbooks/site.yml
 | `orchard_home` | `/opt/orchard` | Installation directory |
 | `proxy_backends` | see below | List of `{name, path, upstream}` backend services fronted by the proxy |
 | `proxy_tls_cert` / `proxy_tls_key` | `""` | Optional TLS cert/key paths for the proxy |
+| `orchard_group` | `orchard` (Linux) / login user's primary gid (macOS) | Group owning Orchard files |
+| `orchard_java_bin` | `""` → `java_home -v 25`, then `$JAVA_HOME` (macOS) | Java binary for Fence, Gateway, and jar-mode Trellis on macOS |
+| `orchard_preflight` | `true` | macOS: verify JDK, PostgreSQL, nginx, QEMU before deploying |
+| `orchard_nginx_bin` | `""` → Homebrew nginx (macOS) | nginx binary for the macOS proxy agent |
+| `qemu_bin_dir` | `/opt/homebrew/bin` | macOS: where QEMU binaries are checked |
+| `postgres_login_user` / `_host` / `_unix_socket` / `_port` | login user / `""` / `""` / `5432` | macOS: how the playbook connects to your PostgreSQL |
 | `orchard_artifact_source` | `release` | `release` downloads from GitHub; `local` copies from `local_artifacts_dir` instead |
 | `local_artifacts_dir` | `""` | Directory holding locally built artifacts; required when `orchard_artifact_source=local` |
 

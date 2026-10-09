@@ -13,6 +13,9 @@ galaxy_info:
       versions:
         - "11"
         - "12"
+    - name: MacOSX
+      versions:
+        - all
   galaxy_tags:
     - orchard
     - cde
