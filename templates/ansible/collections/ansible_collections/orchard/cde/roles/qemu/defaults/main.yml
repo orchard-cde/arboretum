@@ -6,3 +6,4 @@ qemu_packages:
 kvm_module_map:
   x86_64: "{{ 'kvm_intel' if 'GenuineIntel' in ansible_processor[1] else 'kvm_amd' }}"
   aarch64: kvm
+qemu_bin_dir: /opt/homebrew/bin

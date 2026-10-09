@@ -1,0 +1,24 @@
+---
+all:
+  hosts:
+    orchard-mac:
+      ansible_host: localhost
+      ansible_connection: local
+      ansible_become: false
+      ansible_python_interpreter: "{{ ansible_playbook_python }}"
+  children:
+    trellis:
+      hosts:
+        orchard-mac: {}
+    canopy:
+      hosts:
+        orchard-mac: {}
+    fence:
+      hosts:
+        orchard-mac: {}
+    gateway:
+      hosts:
+        orchard-mac: {}
+    proxy:
+      hosts:
+        orchard-mac: {}

@@ -12,6 +12,8 @@ gateway_host_key_path: "{{ orchard_home }}/gateway/gateway-host-key"
 gateway_internal_ssh_key_path: "{{ orchard_home }}/.ssh/orchard_ed25519"
 orchard_artifact_source: release
 local_artifacts_dir: ""
-orchard_home: /opt/orchard
-orchard_user: orchard
+orchard_home: "{{ ansible_env.HOME ~ '/Library/Orchard' if ansible_system == 'Darwin' else '/opt/orchard' }}"
+orchard_user: "{{ ansible_user_id if ansible_system == 'Darwin' else 'orchard' }}"
+orchard_group: "{{ ansible_user_gid if ansible_system == 'Darwin' else orchard_user }}"
 orchard_release_base_url: https://github.com/orchard-cde/orchard/releases/download
+gateway_group: "{{ orchard_group }}"
