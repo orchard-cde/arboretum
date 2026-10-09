@@ -1,0 +1,20 @@
+---
+- name: Render orchard_service plist with hostile values
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    orchard_home: "{{ render_out }}"
+    svc_name: probe
+    svc_workdir: /tmp/work dir
+    svc_exec: [/usr/bin/java, -jar, "/tmp/a b/app.jar"]
+    svc_env:
+      PLAIN: value
+      HOSTILE: "p$a ss`w'o\"rd&<x>"
+      EMPTY: ""
+  tasks:
+    - name: Render plist
+      ansible.builtin.template:
+        src: "{{ playbook_dir }}/../collections/ansible_collections/orchard/cde/roles/orchard_service/templates/launch-agent.plist.j2"
+        dest: "{{ render_out }}/probe.plist"
+        mode: "0600"

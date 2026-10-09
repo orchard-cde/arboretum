@@ -1,0 +1,3 @@
+---
+orchard_service_plist: "{{ ansible_env.HOME }}/Library/LaunchAgents/dev.orchard.{{ svc_name }}.plist"
+orchard_service_target: "gui/{{ ansible_user_uid }}/dev.orchard.{{ svc_name }}"

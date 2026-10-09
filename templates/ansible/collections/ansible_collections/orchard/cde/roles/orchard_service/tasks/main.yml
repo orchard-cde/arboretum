@@ -1,0 +1,41 @@
+---
+- name: Ensure launchd directories exist for {{ svc_name }}
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0755"
+  loop:
+    - "{{ ansible_env.HOME }}/Library/LaunchAgents"
+    - "{{ orchard_home }}/logs"
+
+- name: Render launchd agent for {{ svc_name }}
+  ansible.builtin.template:
+    src: launch-agent.plist.j2
+    dest: "{{ orchard_service_plist }}"
+    mode: "0600"
+  register: _orchard_service_plist
+
+- name: Check whether launchd agent is loaded for {{ svc_name }}
+  ansible.builtin.command: launchctl print {{ orchard_service_target }}
+  register: _orchard_service_loaded
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Unload launchd agent so plist changes take effect for {{ svc_name }}
+  ansible.builtin.command: launchctl bootout {{ orchard_service_target }}
+  register: _orchard_service_bootout
+  changed_when: _orchard_service_bootout.rc == 0
+  failed_when: false
+  when:
+    - _orchard_service_plist is changed
+    - _orchard_service_loaded.rc == 0
+
+- name: Load launchd agent for {{ svc_name }}
+  ansible.builtin.command: launchctl bootstrap gui/{{ ansible_user_uid }} {{ orchard_service_plist }}
+  register: _orchard_service_bootstrap
+  until: _orchard_service_bootstrap.rc == 0
+  retries: 5
+  delay: 2
+  changed_when: true
+  when: _orchard_service_plist is changed or _orchard_service_loaded.rc != 0
