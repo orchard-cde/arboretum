@@ -2,10 +2,12 @@
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 out="$(mktemp -d)"
-trap 'rm -rf "$out"' EXIT
+trap 'rm -rf "$out" "$out.log"' EXIT
 cd "$here/.."
-export PATH="$(uv tool dir --bin):$PATH"
-ansible-playbook -i localhost, tests/render-macos.yml -e "render_out=$out" </dev/null > /tmp/render.txt 2>&1 || true
+if ! ansible-playbook -i localhost, tests/render-macos.yml -e "render_out=$out" </dev/null >"$out.log" 2>&1; then
+  cat "$out.log" >&2
+  exit 1
+fi
 plist="$out/probe.plist"
 plutil -lint "$plist"
 expect() {

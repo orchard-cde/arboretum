@@ -2,9 +2,13 @@
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 out="$(mktemp -d)"
-trap 'rm -rf "$out"' EXIT
+logfile="$out.log"
+trap 'rm -rf "$out" "$logfile"' EXIT
 cd "$here/.."
-ansible-playbook -i localhost, tests/render-linux.yml -e "render_out=$out" </dev/null > /tmp/ansible-render.log 2>&1
+if ! ansible-playbook -i localhost, tests/render-linux.yml -e "render_out=$out" </dev/null >"$logfile" 2>&1; then
+  cat "$logfile" >&2
+  exit 1
+fi
 if [[ "${1:-}" == "--update" ]]; then
   rm -rf "$here/golden/linux"
   mkdir -p "$here/golden/linux"
