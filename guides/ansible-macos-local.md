@@ -52,13 +52,30 @@ ansible-playbook -i inventory/macos-local.yml \
 ```
 
 `gateway_oauth2_client_secret` and `fence_gateway_client_secret` must be the
-same value: the Gateway authenticates to Fence with it.
+same value: the Gateway authenticates to Fence with it. Likewise
+`postgres_db_password` and `trellis_db_password` must match: the first sets the
+database role's password, the second is what Trellis connects with.
+
+Ports 8000 (proxy), 3000 (Canopy), 8080 (Trellis), 7779 (Fence), 8081 and 2222
+(Gateway) must be free. Run from a logged-in GUI session on the Mac itself: the
+agents load into the `gui/<uid>` launchd domain, which does not exist over a
+plain SSH login.
+
+**Network exposure:** the proxy (8000), Gateway (2222) and backend ports listen
+on all interfaces, and without Google credentials Fence runs the `standalone`
+profile, where every request is authenticated as `dev@localhost`. Use only on
+trusted networks or behind the macOS firewall, and set
+`fence_google_client_id` / `fence_google_client_secret` for real authentication.
 
 Open <http://localhost:8000>. Files live in `~/Library/Orchard`, logs in
 `~/Library/Orchard/logs/<service>.log`, agents in
 `~/Library/LaunchAgents/dev.orchard.<service>.plist` (mode 0600 — they hold
 the service secrets). `launchctl print gui/$(id -u)/dev.orchard.trellis` shows
-a service's state.
+a service's state. nginx writes `proxy-error.log` and `proxy-access.log` in the
+same logs directory.
+
+Agents start at every login (`RunAtLoad`). Stop one without removing anything
+with `launchctl bootout gui/$(id -u)/dev.orchard.<service>`.
 
 ## Remove
 

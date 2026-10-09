@@ -4,7 +4,7 @@ Deploy [Orchard](https://github.com/orchard-cde/orchard) using Ansible.
 
 ## Prerequisites
 
-- Ansible 8+ (community.general + community.postgresql collections)
+- Ansible 8+ (community.general + community.postgresql collections). Run `ansible-galaxy collection install -r requirements.yml` first: `community.postgresql>=4.0.0` is newer than the version bundled with some Ansible packages
 - A target host running Ubuntu 22.04+ / Debian 12+
 - Root or sudo access on the target
 - Root or sudo access on the target
