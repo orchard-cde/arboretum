@@ -7,10 +7,11 @@
       login_unix_socket: "{{ postgres_login_unix_socket }}"
       login_port: "{{ postgres_login_port }}"
   vars:
-    _pg_interpreter: "{{ ansible_python_interpreter | default(ansible_playbook_python) }}"
+    _pg_interpreter: "{{ ansible_facts.python.executable | default(ansible_playbook_python) }}"
   block:
     - name: Check psycopg2 is importable by the module interpreter
-      ansible.builtin.command: "{{ _pg_interpreter }} -c 'import psycopg2'"
+      ansible.builtin.command:
+        argv: ["{{ _pg_interpreter }}", "-c", "import psycopg2"]
       register: _pg_psycopg2
       changed_when: false
       failed_when: false
