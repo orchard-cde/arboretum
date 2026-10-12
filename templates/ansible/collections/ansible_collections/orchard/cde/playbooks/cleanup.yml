@@ -12,6 +12,9 @@
         key: "os_{{ ansible_system | lower }}"
       changed_when: false
 
+    - name: Load OS-specific defaults
+      ansible.builtin.include_vars: "{{ playbook_dir }}/../roles/common/vars/{{ ansible_system }}.yml"
+
 - name: Remove Orchard from macOS
   hosts: os_darwin
   gather_facts: no

@@ -1,8 +1,8 @@
 ---
 - name: Resolve the macOS Orchard home
   ansible.builtin.set_fact:
-    _cleanup_orchard_home_raw: "{{ (orchard_home | default(ansible_env.HOME ~ '/Library/Orchard')) | expanduser }}"
-    _cleanup_orchard_home: "{{ (orchard_home | default(ansible_env.HOME ~ '/Library/Orchard')) | expanduser | realpath }}"
+    _cleanup_orchard_home_raw: "{{ (orchard_home | default(__orchard_home)) | expanduser }}"
+    _cleanup_orchard_home: "{{ (orchard_home | default(__orchard_home)) | expanduser | realpath }}"
     _cleanup_user_home: "{{ ansible_env.HOME | realpath }}"
 
 - name: Refuse to remove an unsafe Orchard home

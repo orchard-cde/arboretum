@@ -9,9 +9,6 @@ canopy_port: 3000
 canopy_core_base_url: "http://127.0.0.1:{{ trellis_port | default(8080) }}"
 canopy_tls_cert: ""
 canopy_tls_key: ""
-orchard_home: "{{ ansible_env.HOME ~ '/Library/Orchard' if ansible_system == 'Darwin' else '/opt/orchard' }}"
-orchard_user: "{{ ansible_user_id if ansible_system == 'Darwin' else 'orchard' }}"
-orchard_group: "{{ ansible_user_gid if ansible_system == 'Darwin' else orchard_user }}"
 canopy_release_base_url: https://github.com/orchard-cde/orchard-ui/releases/download
 orchard_arch_map:
   x86_64: amd64

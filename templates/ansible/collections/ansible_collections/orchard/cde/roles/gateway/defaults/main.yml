@@ -9,13 +9,8 @@ gateway_fence_issuer_uri: "http://localhost:7779"
 gateway_oauth2_client_id: "orchard-gateway"
 gateway_oauth2_client_secret: ""
 gateway_host_key_path: "{{ orchard_home }}/gateway/gateway-host-key"
-# Trellis writes this key under its process user's home (user.home): /opt/orchard
-# on Linux, the login user's home on macOS.
-gateway_internal_ssh_key_path: "{{ ansible_env.HOME if ansible_system == 'Darwin' else orchard_home }}/.ssh/orchard_ed25519"
+gateway_internal_ssh_key_path: "{{ __gateway_internal_ssh_key_path }}"
 orchard_artifact_source: release
 local_artifacts_dir: ""
-orchard_home: "{{ ansible_env.HOME ~ '/Library/Orchard' if ansible_system == 'Darwin' else '/opt/orchard' }}"
-orchard_user: "{{ ansible_user_id if ansible_system == 'Darwin' else 'orchard' }}"
-orchard_group: "{{ ansible_user_gid if ansible_system == 'Darwin' else orchard_user }}"
 orchard_release_base_url: https://github.com/orchard-cde/orchard/releases/download
 gateway_group: "{{ orchard_group }}"

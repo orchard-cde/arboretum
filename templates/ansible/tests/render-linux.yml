@@ -8,6 +8,10 @@
     ansible_architecture: x86_64
     collection_root: "{{ playbook_dir }}/../collections/ansible_collections/orchard/cde"
   tasks:
+    - name: Load Linux OS defaults
+      ansible.builtin.include_vars:
+        file: "{{ collection_root }}/roles/common/vars/Linux.yml"
+
     - name: Load role defaults
       ansible.builtin.include_vars:
         file: "{{ collection_root }}/roles/{{ item }}/defaults/main.yml"

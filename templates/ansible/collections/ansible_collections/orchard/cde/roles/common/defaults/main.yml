@@ -1,7 +1,7 @@
 ---
-orchard_home: "{{ ansible_env.HOME ~ '/Library/Orchard' if ansible_system == 'Darwin' else '/opt/orchard' }}"
-orchard_user: "{{ ansible_user_id if ansible_system == 'Darwin' else 'orchard' }}"
-orchard_group: "{{ ansible_user_gid if ansible_system == 'Darwin' else orchard_user }}"
+orchard_home: "{{ __orchard_home }}"
+orchard_user: "{{ __orchard_user }}"
+orchard_group: "{{ __orchard_group }}"
 orchard_release_base_url: https://github.com/orchard-cde/orchard/releases/download
 java_version: "25"
 orchard_java_bin: ""
