@@ -42,7 +42,10 @@
 
 - name: Build Trellis launchd environment
   ansible.builtin.set_fact:
-    _trellis_launchd_env: "{{ lookup('ansible.builtin.template', 'trellis.env.j2') | orchard.cde.env_file_to_dict }}"
+    _trellis_launchd_env: >-
+      {{ lookup('ansible.builtin.template', 'trellis.env.j2') | orchard.cde.env_file_to_dict
+         | combine({'ORCHARD_QEMU_BASEIMAGEPATH': orchard_home ~ '/qemu/images/base.qcow2',
+                    'ORCHARD_QEMU_VMSTORAGEPATH': orchard_home ~ '/qemu/vms'}) }}
   no_log: true
 
 - name: Run Trellis under launchd

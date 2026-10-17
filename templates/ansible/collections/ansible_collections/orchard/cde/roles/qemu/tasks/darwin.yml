@@ -2,13 +2,13 @@
 - name: Check QEMU binaries
   ansible.builtin.stat:
     path: "{{ qemu_bin_dir }}/{{ item }}"
-  loop: [qemu-system-aarch64, qemu-img]
+  loop: [qemu-system-aarch64, qemu-img, mkisofs]
   register: _qemu_bins
   when: orchard_preflight | bool
 
 - name: Fail if QEMU is missing
   ansible.builtin.fail:
-    msg: "{{ qemu_bin_dir }}/{{ item.item }} not found. Install QEMU with `brew install qemu`, or set qemu_bin_dir."
+    msg: "{{ qemu_bin_dir }}/{{ item.item }} not found. Install with `brew install qemu cdrtools` (cdrtools provides mkisofs), or set qemu_bin_dir."
   loop: "{{ _qemu_bins.results | default([]) }}"
   loop_control:
     label: "{{ item.item }}"

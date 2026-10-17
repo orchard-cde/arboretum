@@ -12,15 +12,13 @@
   </array>
   <key>WorkingDirectory</key>
   <string>{{ svc_workdir | e }}</string>
-{% if svc_env %}
   <key>EnvironmentVariables</key>
   <dict>
-{% for key, value in svc_env | dictsort %}
+{% for key, value in orchard_service_env | dictsort %}
     <key>{{ key | e }}</key>
     <string>{{ value | string | e }}</string>
 {% endfor %}
   </dict>
-{% endif %}
   <key>RunAtLoad</key>
   <true/>
   <key>KeepAlive</key>

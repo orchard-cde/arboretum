@@ -16,7 +16,7 @@ The playbook checks these and stops with an install hint if one is missing.
 | JDK 25 | `brew install --cask temurin@25` or `sdk install java <25.x-tem>` (find it with `sdk list java \| grep -- -tem`; sdkman: export `JAVA_HOME` or pass `-e orchard_java_bin=…/bin/java`) |
 | PostgreSQL, running | `brew install postgresql@17 && brew services start postgresql@17` |
 | nginx | `brew install nginx` (only the binary is used; your Homebrew nginx config is untouched) |
-| QEMU | `brew install qemu` |
+| QEMU and mkisofs | `brew install qemu cdrtools` |
 
 Then, from `templates/ansible`: `ansible-galaxy collection install -r requirements.yml`.
 
