@@ -28,6 +28,11 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  # ansible-core 2.21 supports Python 3.12–3.14; runner images that ship a newer
+  # Python make uv pick it and ansible-core fails on import.
+  UV_PYTHON: "3.13"
+
 jobs:
   ansible-lint:
     runs-on: ubuntu-latest
