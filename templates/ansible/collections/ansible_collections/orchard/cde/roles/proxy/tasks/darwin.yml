@@ -47,7 +47,7 @@
 
 - name: Run nginx under launchd
   ansible.builtin.import_role:
-    name: orchard.cde.orchard_service
+    name: orchard.cde.launchd_agent
   vars:
     svc_name: proxy
     svc_workdir: "{{ orchard_home }}/proxy"

@@ -57,7 +57,7 @@
 
 - name: Run Gateway under launchd
   ansible.builtin.import_role:
-    name: orchard.cde.orchard_service
+    name: orchard.cde.launchd_agent
   vars:
     svc_name: gateway
     svc_workdir: "{{ gateway_home }}"

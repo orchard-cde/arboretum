@@ -14,7 +14,7 @@
   <string>{{ svc_workdir | e }}</string>
   <key>EnvironmentVariables</key>
   <dict>
-{% for key, value in orchard_service_env | dictsort %}
+{% for key, value in launchd_agent_env | dictsort %}
     <key>{{ key | e }}</key>
     <string>{{ value | string | e }}</string>
 {% endfor %}
