@@ -6,3 +6,4 @@ __proxy_http_port: 8000
 __fence_issuer: http://localhost:8000/auth
 # Trellis writes its internal SSH key under its process user's home (user.home).
 __gateway_internal_ssh_key_path: "{{ ansible_env.HOME }}/.ssh/orchard_ed25519"
+__qemu_bin_dir: /opt/homebrew/bin
