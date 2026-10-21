@@ -1,5 +1,5 @@
 ---
-proxy_http_port: 80
+proxy_http_port: "{{ __proxy_http_port }}"
 proxy_https_port: 443
 proxy_server_name: _
 proxy_tls_cert: ""
@@ -18,3 +18,4 @@ proxy_backends:
 # separate from Canopy, set proxy_serve_ui=false.
 proxy_serve_ui: true
 canopy_port: 3000
+orchard_nginx_bin: ""

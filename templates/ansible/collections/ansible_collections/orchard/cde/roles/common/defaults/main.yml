@@ -1,5 +1,8 @@
 ---
-orchard_user: orchard
-orchard_home: /opt/orchard
+orchard_home: "{{ __orchard_home }}"
+orchard_user: "{{ __orchard_user }}"
+orchard_group: "{{ __orchard_group }}"
 orchard_release_base_url: https://github.com/orchard-cde/orchard/releases/download
 java_version: "25"
+orchard_java_bin: ""
+orchard_preflight: true

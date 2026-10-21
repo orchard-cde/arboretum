@@ -1,0 +1,71 @@
+---
+- name: Fail if local source requested but artifacts dir not set
+  ansible.builtin.fail:
+    msg: "local_artifacts_dir must be set when orchard_artifact_source == 'local'"
+  when: orchard_artifact_source == 'local' and local_artifacts_dir | length == 0
+
+- name: Download Canopy macOS binary tarball
+  ansible.builtin.get_url:
+    url: "{{ canopy_release_base_url }}/{{ canopy_version }}/orchard-ui-backend-macos-{{ orchard_arch_map[ansible_architecture] | default(ansible_architecture) }}.tar.gz"
+    dest: "/tmp/orchard-ui-backend-macos-{{ canopy_version }}.tar.gz"
+    mode: "0644"
+  register: _canopy_download
+  when: orchard_artifact_source == 'release'
+
+- name: Check for an extracted Canopy binary
+  ansible.builtin.stat:
+    path: "{{ orchard_home }}/canopy/orchard-ui-backend"
+  register: _canopy_binary
+  when: orchard_artifact_source == 'release'
+
+# ansible.builtin.unarchive requires GNU tar, which macOS does not ship
+- name: Extract Canopy tarball
+  ansible.builtin.command:
+    argv: [tar, -xzf, "/tmp/orchard-ui-backend-macos-{{ canopy_version }}.tar.gz", -C, "{{ orchard_home }}/canopy/"]
+  changed_when: true
+  when:
+    - orchard_artifact_source == 'release'
+    - _canopy_download.changed or not _canopy_binary.stat.exists
+  notify: restart orchard-canopy
+
+- name: Set Canopy binary ownership and mode
+  ansible.builtin.file:
+    path: "{{ orchard_home }}/canopy/orchard-ui-backend"
+    owner: "{{ orchard_user }}"
+    group: "{{ orchard_group }}"
+    mode: "0755"
+  when: orchard_artifact_source == 'release'
+
+- name: Copy locally built Canopy binary
+  ansible.builtin.copy:
+    src: "{{ local_artifacts_dir }}/orchard-ui-backend"
+    dest: "{{ orchard_home }}/canopy/orchard-ui-backend"
+    owner: "{{ orchard_user }}"
+    group: "{{ orchard_group }}"
+    mode: "0755"
+  when: orchard_artifact_source == 'local'
+  notify: restart orchard-canopy
+
+- name: Build Canopy launchd environment
+  ansible.builtin.set_fact:
+    _canopy_launchd_env: "{{ lookup('ansible.builtin.template', 'canopy.env.j2') | orchard.cde.env_file_to_dict }}"
+  no_log: true
+
+- name: Run Canopy under launchd
+  ansible.builtin.import_role:
+    name: orchard.cde.launchd_agent
+  vars:
+    svc_name: canopy
+    svc_workdir: "{{ orchard_home }}/canopy"
+    svc_exec: ["{{ orchard_home }}/canopy/orchard-ui-backend"]
+    svc_env: "{{ _canopy_launchd_env }}"
+
+- name: Restart Canopy now if its binary changed
+  ansible.builtin.meta: flush_handlers
+
+- name: Wait for Canopy to listen
+  ansible.builtin.wait_for:
+    host: 127.0.0.1
+    port: "{{ canopy_port }}"
+    timeout: 60
+  when: not ansible_check_mode

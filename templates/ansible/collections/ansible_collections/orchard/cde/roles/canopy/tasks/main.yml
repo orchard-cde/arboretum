@@ -1,66 +1,8 @@
 ---
-- name: Fail if local source requested but artifacts dir not set
-  ansible.builtin.fail:
-    msg: "local_artifacts_dir must be set when orchard_artifact_source == 'local'"
-  when: orchard_artifact_source == 'local' and local_artifacts_dir | length == 0
+- name: Linux Canopy
+  ansible.builtin.import_tasks: linux.yml
+  when: ansible_system == 'Linux'
 
-- name: Download Canopy binary tarball
-  ansible.builtin.get_url:
-    url: "{{ canopy_release_base_url }}/{{ canopy_version }}/orchard-ui-backend-linux-{{ orchard_arch_map[ansible_architecture] | default(ansible_architecture) }}.tar.gz"
-    dest: "/tmp/orchard-ui-backend-{{ canopy_version }}.tar.gz"
-    mode: "0644"
-  when: orchard_artifact_source == 'release'
-
-- name: Extract Canopy tarball
-  ansible.builtin.unarchive:
-    src: "/tmp/orchard-ui-backend-{{ canopy_version }}.tar.gz"
-    dest: "{{ orchard_home }}/canopy/"
-    remote_src: yes
-    owner: "{{ orchard_user }}"
-    group: "{{ orchard_user }}"
-    mode: "0755"
-  when: orchard_artifact_source == 'release'
-  notify: restart orchard-canopy
-
-- name: Copy locally built Canopy binary
-  ansible.builtin.copy:
-    src: "{{ local_artifacts_dir }}/orchard-ui-backend"
-    dest: "{{ orchard_home }}/canopy/orchard-ui-backend"
-    remote_src: no
-    owner: "{{ orchard_user }}"
-    group: "{{ orchard_user }}"
-    mode: "0755"
-  when: orchard_artifact_source == 'local'
-  notify: restart orchard-canopy
-
-- name: Ensure orchard-ui-backend binary is executable
-  ansible.builtin.file:
-    path: "{{ orchard_home }}/canopy/orchard-ui-backend"
-    owner: "{{ orchard_user }}"
-    group: "{{ orchard_user }}"
-    mode: "0755"
-
-- name: Deploy Canopy environment file
-  ansible.builtin.template:
-    src: canopy.env.j2
-    dest: "{{ orchard_home }}/canopy/canopy.env"
-    owner: "{{ orchard_user }}"
-    group: "{{ orchard_user }}"
-    mode: "0600"
-  notify: restart orchard-canopy
-
-- name: Deploy Canopy systemd unit
-  ansible.builtin.template:
-    src: orchard-canopy.service.j2
-    dest: /etc/systemd/system/orchard-canopy.service
-    owner: root
-    group: root
-    mode: "0644"
-  notify: restart orchard-canopy
-
-- name: Enable and start Canopy service
-  ansible.builtin.systemd:
-    name: orchard-canopy
-    daemon_reload: yes
-    enabled: yes
-    state: started
+- name: macOS Canopy
+  ansible.builtin.import_tasks: darwin.yml
+  when: ansible_system == 'Darwin'

@@ -7,17 +7,21 @@
   ansible.builtin.package_facts:
     manager: auto
   become: no
+  when: ansible_system | default('Linux') == 'Linux'
 
 - name: Check for classic sudo binary alongside sudo-rs
   ansible.builtin.stat:
     path: /usr/bin/sudo.ws
   register: _classic_sudo_binary
   become: no
-  when: "'sudo-rs' in ansible_facts.packages"
+  when:
+    - ansible_system | default('Linux') == 'Linux'
+    - "'sudo-rs' in ansible_facts.packages"
 
 - name: Prefer classic sudo over sudo-rs for privilege escalation
   ansible.builtin.set_fact:
     ansible_become_exe: sudo.ws
   when:
+    - ansible_system | default('Linux') == 'Linux'
     - "'sudo-rs' in ansible_facts.packages"
     - _classic_sudo_binary.stat.exists | default(false)

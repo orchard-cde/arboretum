@@ -1,0 +1,4 @@
+---
+svc_env: {}
+# launchd starts agents with /usr/bin:/bin:/usr/sbin:/sbin; services shell out to Homebrew tools.
+launchd_agent_path: /opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin

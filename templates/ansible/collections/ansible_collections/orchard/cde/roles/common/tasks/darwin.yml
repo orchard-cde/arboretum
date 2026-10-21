@@ -1,0 +1,66 @@
+---
+- name: Look up the JDK registered with java_home
+  ansible.builtin.command: /usr/libexec/java_home -F -v {{ java_version }}
+  register: _orchard_java_home
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: orchard_java_bin | length == 0
+
+- name: Use the JDK registered with java_home
+  ansible.builtin.set_fact:
+    orchard_java_bin: "{{ _orchard_java_home.stdout }}/bin/java"
+  when:
+    - orchard_java_bin | length == 0
+    - _orchard_java_home.rc == 0
+
+- name: Fall back to the JDK in JAVA_HOME
+  ansible.builtin.set_fact:
+    orchard_java_bin: "{{ ansible_env.JAVA_HOME }}/bin/java"
+  when:
+    - orchard_java_bin | length == 0
+    - ansible_env.JAVA_HOME is defined
+
+- name: Check the JDK version
+  ansible.builtin.command:
+    argv: ["{{ orchard_java_bin }}", "-version"]
+  register: _orchard_java_version
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when:
+    - orchard_preflight | bool
+    - orchard_java_bin | length > 0
+
+- name: Fail if the required JDK is unavailable
+  ansible.builtin.fail:
+    msg: >-
+      JDK {{ java_version }} is required. Found:
+      {{ (_orchard_java_version.stderr_lines | default(['no java binary']))[0] }}
+      (orchard_java_bin={{ orchard_java_bin | default('') }}). Install one, e.g.
+      `brew install --cask temurin@{{ java_version }}` or
+      `sdk install java {{ java_version }}-tem`, then set
+      orchard_java_bin=<jdk>/bin/java or JAVA_HOME.
+  when:
+    - orchard_preflight | bool
+    - >-
+      orchard_java_bin | length == 0
+      or _orchard_java_version.rc | default(1) != 0
+      or ('version "' ~ java_version) not in _orchard_java_version.stderr | default('')
+
+- name: Create orchard home directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: "{{ orchard_user }}"
+    group: "{{ orchard_group }}"
+    mode: "0755"
+  loop:
+    - "{{ orchard_home }}"
+    - "{{ orchard_home }}/trellis"
+    - "{{ orchard_home }}/canopy"
+    - "{{ orchard_home }}/fence"
+    - "{{ orchard_home }}/gateway"
+    - "{{ orchard_home }}/proxy"
+    - "{{ orchard_home }}/proxy/tmp"
+    - "{{ orchard_home }}/logs"

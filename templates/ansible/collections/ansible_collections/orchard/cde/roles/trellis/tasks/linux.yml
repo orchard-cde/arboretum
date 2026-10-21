@@ -1,0 +1,104 @@
+---
+- name: Fail if local source requested but artifacts dir not set
+  ansible.builtin.fail:
+    msg: "local_artifacts_dir must be set when orchard_artifact_source == 'local'"
+  when: orchard_artifact_source == 'local' and local_artifacts_dir | length == 0
+
+- name: Download Trellis binary tarball
+  ansible.builtin.get_url:
+    url: "{{ orchard_release_base_url }}/{{ trellis_version }}/orchard-server-linux-{{ orchard_arch_map[ansible_architecture] | default(ansible_architecture) }}.tar.gz"
+    dest: "/tmp/orchard-server-{{ trellis_version }}.tar.gz"
+    mode: "0644"
+  when: orchard_artifact_source == 'release'
+
+- name: Extract Trellis tarball
+  ansible.builtin.unarchive:
+    src: "/tmp/orchard-server-{{ trellis_version }}.tar.gz"
+    dest: "{{ orchard_home }}/trellis/"
+    remote_src: yes
+    owner: "{{ orchard_user }}"
+    group: "{{ orchard_user }}"
+    mode: "0755"
+  when: orchard_artifact_source == 'release'
+  notify: restart orchard-trellis
+
+- name: Copy locally built Trellis binary
+  ansible.builtin.copy:
+    src: "{{ local_artifacts_dir }}/orchard-server"
+    dest: "{{ orchard_home }}/trellis/orchard-server"
+    remote_src: no
+    owner: "{{ orchard_user }}"
+    group: "{{ orchard_user }}"
+    mode: "0755"
+  when: orchard_artifact_source == 'local'
+  notify: restart orchard-trellis
+
+- name: Ensure orchard-server binary is executable
+  ansible.builtin.file:
+    path: "{{ orchard_home }}/trellis/orchard-server"
+    owner: "{{ orchard_user }}"
+    group: "{{ orchard_user }}"
+    mode: "0755"
+
+- name: Ensure orchard .ssh directory exists (AWS nursery)
+  ansible.builtin.file:
+    path: "{{ trellis_aws_nursery_ssh_key_path | dirname }}"
+    state: directory
+    owner: "{{ orchard_user }}"
+    group: "{{ orchard_user }}"
+    mode: "0700"
+  when: trellis_nursery_provider == 'aws'
+
+- name: Install nursery SSH private key (AWS nursery)
+  ansible.builtin.copy:
+    src: "{{ trellis_aws_nursery_ssh_key_src }}"
+    dest: "{{ trellis_aws_nursery_ssh_key_path }}"
+    remote_src: yes
+    owner: "{{ orchard_user }}"
+    group: "{{ orchard_user }}"
+    mode: "0600"
+  when: trellis_nursery_provider == 'aws'
+  notify: restart orchard-trellis
+
+- name: Install nursery SSH public key (AWS nursery)
+  ansible.builtin.copy:
+    content: "{{ trellis_aws_nursery_ssh_public_key }}\n"
+    dest: "{{ trellis_aws_nursery_ssh_key_path }}.pub"
+    owner: "{{ orchard_user }}"
+    group: "{{ orchard_user }}"
+    mode: "0644"
+  when: trellis_nursery_provider == 'aws'
+
+- name: Deploy Trellis environment file
+  ansible.builtin.template:
+    src: trellis.env.j2
+    dest: "{{ orchard_home }}/trellis/trellis.env"
+    owner: "{{ orchard_user }}"
+    group: "{{ orchard_user }}"
+    mode: "0600"
+  notify: restart orchard-trellis
+
+- name: Deploy Trellis systemd unit
+  ansible.builtin.template:
+    src: orchard-trellis.service.j2
+    dest: /etc/systemd/system/orchard-trellis.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: restart orchard-trellis
+
+- name: Enable and start Trellis service
+  ansible.builtin.systemd:
+    name: orchard-trellis
+    daemon_reload: yes
+    enabled: yes
+    state: started
+
+- name: Wait for Trellis health endpoint
+  ansible.builtin.uri:
+    url: "{{ 'https' if trellis_tls_cert else 'http' }}://127.0.0.1:{{ trellis_port }}/actuator/health"
+    validate_certs: no
+  register: result
+  until: result.status == 200
+  retries: 12
+  delay: 5

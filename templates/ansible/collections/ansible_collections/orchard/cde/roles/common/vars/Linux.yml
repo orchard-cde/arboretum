@@ -1,0 +1,8 @@
+---
+__orchard_home: /opt/orchard
+__orchard_user: orchard
+__orchard_group: "{{ orchard_user }}"
+__proxy_http_port: 80
+__fence_issuer: http://localhost/auth
+__gateway_internal_ssh_key_path: "{{ orchard_home }}/.ssh/orchard_ed25519"
+__qemu_bin_dir: /usr/bin

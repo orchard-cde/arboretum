@@ -7,7 +7,7 @@ fence_version: v0.5.0
 orchard_artifact_source: release
 local_artifacts_dir: ""
 fence_port: 7779
-fence_issuer: "http://localhost/auth"
+fence_issuer: "{{ __fence_issuer }}"
 fence_client_id: orchard-ui
 fence_client_secret: CHANGEME
 fence_gateway_client_secret: ""
@@ -15,6 +15,4 @@ fence_redirect_uri: "http://localhost:3000/callback"
 fence_google_client_id: ""
 fence_google_client_secret: ""
 fence_signing_key_path: "{{ orchard_home }}/fence/signing-key.jwk"
-orchard_home: /opt/orchard
-orchard_user: orchard
 orchard_release_base_url: https://github.com/orchard-cde/orchard/releases/download

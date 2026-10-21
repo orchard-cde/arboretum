@@ -9,8 +9,6 @@ canopy_port: 3000
 canopy_core_base_url: "http://127.0.0.1:{{ trellis_port | default(8080) }}"
 canopy_tls_cert: ""
 canopy_tls_key: ""
-orchard_home: /opt/orchard
-orchard_user: orchard
 canopy_release_base_url: https://github.com/orchard-cde/orchard-ui/releases/download
 orchard_arch_map:
   x86_64: amd64

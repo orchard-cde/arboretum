@@ -1,71 +1,12 @@
 ---
-- name: Update apt cache
-  apt:
-    update_cache: yes
-    cache_valid_time: 3600
-  when: ansible_pkg_mgr == "apt"
+- name: Load OS-specific defaults
+  ansible.builtin.include_vars: "{{ ansible_system }}.yml"
+  tags: [always]
 
-- name: Install system dependencies
-  ansible.builtin.package:
-    name:
-      - curl
-      - unzip
-      - tar
-      - gnupg
-      - ca-certificates
-    state: present
+- name: Linux prerequisites
+  ansible.builtin.import_tasks: linux.yml
+  when: ansible_system == 'Linux'
 
-- name: Create orchard group
-  ansible.builtin.group:
-    name: "{{ orchard_user }}"
-    system: yes
-
-- name: Create orchard user
-  ansible.builtin.user:
-    name: "{{ orchard_user }}"
-    group: "{{ orchard_user }}"
-    home: "{{ orchard_home }}"
-    system: yes
-    create_home: yes
-    shell: /usr/sbin/nologin
-
-- name: Create orchard home directories
-  ansible.builtin.file:
-    path: "{{ item }}"
-    state: directory
-    owner: "{{ orchard_user }}"
-    group: "{{ orchard_user }}"
-    mode: "0755"
-  loop:
-    - "{{ orchard_home }}"
-    - "{{ orchard_home }}/trellis"
-    - "{{ orchard_home }}/canopy"
-    - "{{ orchard_home }}/fence"
-    - "{{ orchard_home }}/gateway"
-
-- name: Create apt keyrings directory
-  ansible.builtin.file:
-    path: /etc/apt/keyrings
-    state: directory
-    mode: "0755"
-  when: ansible_pkg_mgr == "apt"
-
-- name: Download Adoptium GPG key
-  ansible.builtin.get_url:
-    url: https://packages.adoptium.net/artifactory/api/gpg/key/public
-    dest: /etc/apt/keyrings/adoptium.asc
-    mode: "0644"
-  when: ansible_pkg_mgr == "apt"
-
-- name: Add Adoptium repository
-  ansible.builtin.apt_repository:
-    repo: "deb [signed-by=/etc/apt/keyrings/adoptium.asc] https://packages.adoptium.net/artifactory/deb {{ ansible_distribution_release | lower }} main"
-    state: present
-  when: ansible_pkg_mgr == "apt"
-
-- name: Install JDK {{ java_version }}
-  ansible.builtin.package:
-    name: "temurin-{{ java_version }}-jdk"
-    state: present
-  when: ansible_pkg_mgr == "apt"
-
+- name: macOS prerequisites
+  ansible.builtin.import_tasks: darwin.yml
+  when: ansible_system == 'Darwin'

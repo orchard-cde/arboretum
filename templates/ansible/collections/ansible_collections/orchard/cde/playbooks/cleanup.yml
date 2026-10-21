@@ -1,6 +1,29 @@
 ---
+- name: Classify hosts by OS
+  hosts: all
+  gather_facts: no
+  tasks:
+    - name: Gather minimal facts
+      ansible.builtin.setup:
+        gather_subset: [min]
+
+    - name: Group hosts by OS
+      ansible.builtin.group_by:
+        key: "os_{{ ansible_system | lower }}"
+      changed_when: false
+
+    - name: Load OS-specific defaults
+      ansible.builtin.include_vars: "{{ playbook_dir }}/../roles/common/vars/{{ ansible_system }}.yml"
+
+- name: Remove Orchard from macOS
+  hosts: os_darwin
+  gather_facts: no
+  tasks:
+    - name: Remove Orchard launchd agents, database, and home
+      ansible.builtin.import_tasks: tasks/cleanup_darwin.yml
+
 - name: Stop Trellis service
-  hosts: trellis
+  hosts: os_linux:&trellis
   gather_facts: no
   become: yes
 
@@ -17,7 +40,7 @@
       ignore_errors: yes
 
 - name: Stop Canopy service
-  hosts: canopy
+  hosts: os_linux:&canopy
   gather_facts: no
   become: yes
 
@@ -34,7 +57,7 @@
       ignore_errors: yes
 
 - name: Remove Orchard systemd units and data
-  hosts: trellis
+  hosts: os_linux:&trellis
   gather_facts: no
   become: yes
 
@@ -70,7 +93,7 @@
         state: absent
 
 - name: Remove Canopy systemd unit
-  hosts: canopy
+  hosts: os_linux:&canopy
   gather_facts: no
   become: yes
 
@@ -85,7 +108,7 @@
         state: absent
 
 - name: Remove Orchard user and group
-  hosts: all
+  hosts: os_linux
   gather_facts: no
   become: yes
 
@@ -112,7 +135,7 @@
         daemon_reload: yes
 
 - name: Clean up proxy
-  hosts: proxy
+  hosts: os_linux:&proxy
   gather_facts: no
   become: yes
 

@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>dev.orchard.{{ svc_name | e }}</string>
+  <key>ProgramArguments</key>
+  <array>
+{% for arg in svc_exec %}
+    <string>{{ arg | string | e }}</string>
+{% endfor %}
+  </array>
+  <key>WorkingDirectory</key>
+  <string>{{ svc_workdir | e }}</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+{% for key, value in launchd_agent_env | dictsort %}
+    <key>{{ key | e }}</key>
+    <string>{{ value | string | e }}</string>
+{% endfor %}
+  </dict>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <dict>
+    <key>SuccessfulExit</key>
+    <false/>
+  </dict>
+  <key>StandardOutPath</key>
+  <string>{{ (orchard_home ~ '/logs/' ~ svc_name ~ '.log') | e }}</string>
+  <key>StandardErrorPath</key>
+  <string>{{ (orchard_home ~ '/logs/' ~ svc_name ~ '.log') | e }}</string>
+</dict>
+</plist>
