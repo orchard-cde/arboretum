@@ -3,7 +3,7 @@
 # release.yml) — kept as a literal, not a "{{ trellis_version }}" reference,
 # because fence.yml is a separate play from trellis.yml and role defaults
 # don't carry across plays. Bump alongside trellis_version.
-fence_version: v0.5.0
+fence_version: v0.6.0
 orchard_artifact_source: release
 local_artifacts_dir: ""
 fence_port: 7779

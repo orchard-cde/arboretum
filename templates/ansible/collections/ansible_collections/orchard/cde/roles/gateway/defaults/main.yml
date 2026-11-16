@@ -1,5 +1,5 @@
 ---
-gateway_version: v0.5.0
+gateway_version: v0.6.0
 gateway_port: 2222
 gateway_admin_port: 8081
 gateway_home: "{{ orchard_home }}/gateway"
