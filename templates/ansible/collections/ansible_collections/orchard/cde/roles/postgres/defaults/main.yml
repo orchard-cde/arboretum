@@ -1,7 +1,7 @@
 ---
 postgres_db_name: orchard
 postgres_db_user: orchard
-postgres_db_password: CHANGEME
+postgres_db_password: "{{ orchard_db_password }}"
 postgres_login_user: "{{ ansible_user_id }}"
 postgres_login_host: ""
 postgres_login_unix_socket: ""

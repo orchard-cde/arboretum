@@ -9,8 +9,9 @@ local_artifacts_dir: ""
 fence_port: 7779
 fence_issuer: "{{ __fence_issuer }}"
 fence_client_id: orchard-ui
-fence_client_secret: CHANGEME
-fence_gateway_client_secret: ""
+fence_client_secret: "{{ lookup('ansible.builtin.password', orchard_secrets_dir ~ '/fence_client_secret', length=48, chars=['ascii_letters', 'digits']) }}"
+# Shared with the gateway role via orchard_gateway_client_secret (common/defaults).
+fence_gateway_client_secret: "{{ orchard_gateway_client_secret }}"
 fence_redirect_uri: "http://localhost:3000/callback"
 fence_google_client_id: ""
 fence_google_client_secret: ""

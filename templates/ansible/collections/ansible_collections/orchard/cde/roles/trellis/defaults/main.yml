@@ -5,7 +5,7 @@ local_artifacts_dir: ""
 trellis_port: 8080
 trellis_db_url: jdbc:postgresql://localhost:5432/orchard
 trellis_db_user: orchard
-trellis_db_password: CHANGEME
+trellis_db_password: "{{ orchard_db_password }}"
 trellis_tls_cert: ""
 trellis_tls_key: ""
 orchard_release_base_url: https://github.com/orchard-cde/orchard/releases/download

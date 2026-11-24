@@ -7,7 +7,8 @@ gateway_user: "{{ orchard_user }}"
 gateway_trellis_base_url: "http://localhost:8080"
 gateway_fence_issuer_uri: "http://localhost:7779"
 gateway_oauth2_client_id: "orchard-gateway"
-gateway_oauth2_client_secret: ""
+# Shared with the fence role via orchard_gateway_client_secret (common/defaults).
+gateway_oauth2_client_secret: "{{ orchard_gateway_client_secret }}"
 gateway_host_key_path: "{{ orchard_home }}/gateway/gateway-host-key"
 gateway_internal_ssh_key_path: "{{ __gateway_internal_ssh_key_path }}"
 orchard_artifact_source: release

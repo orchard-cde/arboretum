@@ -6,3 +6,11 @@ orchard_release_base_url: https://github.com/orchard-cde/orchard/releases/downlo
 java_version: "25"
 orchard_java_bin: ""
 orchard_preflight: true
+# Controller-side store for generated secrets. A secret that is not supplied with -e is
+# generated once here (ansible.builtin.password, mode 0600) and reused on every later run and
+# host, so every host in a deployment gets the same value. Keep this directory out of the repo.
+orchard_secrets_dir: "{{ lookup('ansible.builtin.env', 'HOME') }}/.config/orchard-deploy/secrets"
+# Shared secrets. Every play loads common, so roles that must agree read these names: override
+# orchard_db_password / orchard_gateway_client_secret with -e to change the value everywhere.
+orchard_db_password: "{{ lookup('ansible.builtin.password', orchard_secrets_dir ~ '/postgres_db_password', length=48, chars=['ascii_letters', 'digits']) }}"
+orchard_gateway_client_secret: "{{ lookup('ansible.builtin.password', orchard_secrets_dir ~ '/fence_gateway_client_secret', length=48, chars=['ascii_letters', 'digits']) }}"
