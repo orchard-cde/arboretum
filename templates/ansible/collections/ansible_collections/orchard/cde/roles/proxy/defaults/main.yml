@@ -8,6 +8,12 @@ proxy_backends:
   - name: trellis
     path: /api/
     upstream: "127.0.0.1:{{ trellis_port | default(8080) }}"
+  # Canopy's backend serves the browser's session check (the UI layout calls
+  # /auth/session on load). Exact match wins over the /auth/ prefix below, so
+  # the session check reaches Canopy and every other /auth/ path still reaches Fence.
+  - name: canopy-session
+    path: "= /auth/session"
+    upstream: "127.0.0.1:{{ canopy_port | default(3000) }}"
   - name: fence
     path: /auth/
     upstream: "127.0.0.1:{{ fence_port | default(7779) }}"
