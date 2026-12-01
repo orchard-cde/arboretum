@@ -52,16 +52,16 @@ Author every template as if the repo were already public:
 - **Pin image references to released Orchard tags**, not floating tags, so a user
   deploying an old template gets a coherent image set.
   - ⚠️ **Not yet available:** Orchard releases currently publish native-binary
-    tarballs, not registry images. A published-images pipeline is future work
-    (tracked in `operations/future-plans.md`). Until it lands, image-based
-    templates are blocked on it — which is why the repo ships scaffolding first.
+    tarballs, not registry images. A published-images pipeline is future work.
+    Until it lands, image-based templates are blocked on it — which is why the
+    repo ships scaffolding first.
 
 ## Keeping templates current
 
 Templates reference released Orchard image tags and assume a given Orchard
 release, so they **drift as releases ship**. Reconciliation is a **pull process**, swept on a
-cadence tied to releases (mirroring `operations/runbooks/website-sync.md`):
-nothing breaks if a sweep is skipped — the next sweep just covers a wider window.
+cadence tied to releases: nothing breaks if a sweep is skipped — the next sweep
+just covers a wider window.
 
 ## Naming convention
 
@@ -71,8 +71,3 @@ Trellis, Nursery, …). Rather than duplicate it, see the canonical table in
 Names relevant here: **Trellis** (the Spring Boot server that templates deploy),
 **Lumberjack** (the future CLI that will run these templates), **Arboretum**
 (this repo).
-
-## Authoritative design
-
-The full design and operating model for this repo lives in the operations
-runbook `runbooks/arboretum.md` (private `orchard-cde/operations` repo).
