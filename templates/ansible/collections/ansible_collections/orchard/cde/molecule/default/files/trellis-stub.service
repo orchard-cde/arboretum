@@ -1,0 +1,11 @@
+[Unit]
+Description=Trellis stub for the molecule scenario
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /usr/local/bin/trellis-stub.py
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

@@ -79,3 +79,237 @@
       ansible.builtin.fail:
         msg: "orchard-fence systemd unit is not enabled"
       when: _fence_enabled.stdout != "enabled"
+
+- name: Verify auth routing through the proxy
+  hosts: all
+  gather_facts: no
+  vars:
+    origin: http://localhost
+  tasks:
+    - name: Fetch the Fence discovery document through the proxy
+      ansible.builtin.uri:
+        url: "{{ origin }}/auth/.well-known/openid-configuration"
+        follow_redirects: none
+        status_code: 200
+        return_content: yes
+      register: _discovery
+
+    - name: Assert the issuer and endpoints are advertised under the public origin
+      ansible.builtin.assert:
+        that:
+          - _discovery.json.issuer == origin ~ '/auth'
+          - _discovery.json.authorization_endpoint.startswith(origin ~ '/auth/')
+          - _discovery.json.token_endpoint.startswith(origin ~ '/auth/')
+          - _discovery.json.jwks_uri.startswith(origin ~ '/auth/')
+          - _discovery.json.device_authorization_endpoint.startswith(origin ~ '/auth/')
+        fail_msg: "Discovery document does not advertise {{ origin }}/auth: {{ _discovery.content }}"
+
+    - name: Fetch the Fence JWKS through the proxy
+      ansible.builtin.uri:
+        url: "{{ origin }}/auth/oauth2/jwks"
+        follow_redirects: none
+        status_code: 200
+        return_content: yes
+      register: _jwks
+
+    - name: Assert the JWKS has keys
+      ansible.builtin.assert:
+        that: _jwks.json['keys'] | length > 0
+        fail_msg: "JWKS through the proxy has no keys: {{ _jwks.content }}"
+
+    - name: Confirm Fence itself does not serve the /auth prefix (negative control)
+      ansible.builtin.uri:
+        url: http://127.0.0.1:7779/auth/oauth2/jwks
+        follow_redirects: none
+        status_code: 404
+
+    - name: Start browser sign-in through Canopy
+      ansible.builtin.uri:
+        url: "{{ origin }}/oauth2/authorization/fence"
+        follow_redirects: none
+        status_code: 302
+      register: _login
+
+    - name: Assert Canopy redirects to Fence's authorize endpoint with the public callback
+      ansible.builtin.assert:
+        that:
+          - _login.location.startswith(origin ~ '/auth/oauth2/authorize')
+          - "'redirect_uri=' ~ origin ~ '/login/oauth2/code/fence&' in (_login.location | urldecode) ~ '&'"
+        fail_msg: "Canopy sign-in redirect is wrong: {{ _login.location | default('none') }}"
+
+    - name: Follow the redirect to Fence's authorize endpoint
+      ansible.builtin.uri:
+        url: "{{ _login.location }}"
+        follow_redirects: none
+        status_code: 303
+      register: _authorize
+
+    - name: Assert Fence issues a code back to Canopy's callback
+      ansible.builtin.assert:
+        that:
+          - _authorize.location.startswith(origin ~ '/login/oauth2/code/fence?')
+          - "'code=' in _authorize.location"
+          - "'error=' not in _authorize.location"
+        fail_msg: "Fence authorize did not return a code to the callback: {{ _authorize.location | default('none') }}"
+
+    - name: Fetch Canopy's auth session endpoint
+      ansible.builtin.uri:
+        url: "{{ origin }}/auth/session"
+        follow_redirects: none
+        status_code: 200
+        return_content: yes
+      register: _session
+
+    - name: Assert Canopy reports auth enabled
+      ansible.builtin.assert:
+        that: _session.json.enabled is sameas true
+        fail_msg: "/auth/session did not report enabled: {{ _session.content }}"
+
+    - name: Fetch /api/health without a bearer
+      ansible.builtin.uri:
+        url: "{{ origin }}/api/health"
+        follow_redirects: none
+        status_code: 200
+        return_content: yes
+      register: _health
+
+    - name: Fetch /api/health with a bearer
+      ansible.builtin.uri:
+        url: "{{ origin }}/api/health"
+        headers:
+          Authorization: Bearer x
+        follow_redirects: none
+        status_code: 200
+        return_content: yes
+      register: _health_bearer
+
+    - name: Fetch /api/auth/config
+      ansible.builtin.uri:
+        url: "{{ origin }}/api/auth/config"
+        follow_redirects: none
+        status_code: 200
+        return_content: yes
+      register: _auth_config
+
+    - name: Assert health and auth config reach Trellis with or without a bearer
+      ansible.builtin.assert:
+        that:
+          - _health.json.stub == 'health'
+          - _health_bearer.json.stub == 'health'
+          - _auth_config.json.stub == 'auth-config'
+        fail_msg: >-
+          Exact-match /api routes did not reach the Trellis stub:
+          health={{ _health.content }} health+bearer={{ _health_bearer.content }} auth-config={{ _auth_config.content }}
+
+    - name: Confirm /api/groves without a bearer goes to Canopy and is refused
+      ansible.builtin.uri:
+        url: "{{ origin }}/api/groves"
+        follow_redirects: none
+        status_code: 401
+
+    - name: Fetch /api/groves with a bearer
+      ansible.builtin.uri:
+        url: "{{ origin }}/api/groves"
+        headers:
+          Authorization: Bearer x
+        follow_redirects: none
+        status_code: 200
+        return_content: yes
+      register: _groves_bearer
+
+    - name: Assert a bearer request reaches Trellis with its Authorization header
+      ansible.builtin.assert:
+        that:
+          - _groves_bearer.json.stub == 'groves'
+          - _groves_bearer.json.authorization == 'Bearer x'
+        fail_msg: "Bearer /api/groves did not reach the Trellis stub intact: {{ _groves_bearer.content }}"
+
+    - name: Fetch the Fence device activation page at the public origin
+      ansible.builtin.uri:
+        url: "{{ origin }}/activate"
+        follow_redirects: none
+        status_code: 200
+        return_content: yes
+      register: _activate
+
+    - name: Assert the activation page is Fence's form
+      ansible.builtin.assert:
+        that: "'Activate your device' in _activate.content"
+        fail_msg: "/activate did not render Fence's activation form: {{ _activate.content | truncate(200) }}"
+
+    - name: Submit a bogus user code to device verification
+      ansible.builtin.uri:
+        url: "{{ origin }}/oauth2/device_verification?user_code=bogus"
+        follow_redirects: none
+        status_code: 303
+      register: _verification
+
+    - name: Assert device verification redirects to the activation error page
+      ansible.builtin.assert:
+        that: _verification.location.endswith('/activate?error')
+        fail_msg: "Device verification redirect is wrong: {{ _verification.location | default('none') }}"
+
+    - name: Fetch the activation error page
+      ansible.builtin.uri:
+        url: "{{ origin }}/activate?error"
+        follow_redirects: none
+        status_code: 200
+        return_content: yes
+      register: _activate_error
+
+    - name: Assert the activation error page is Fence's form
+      ansible.builtin.assert:
+        that: "'Activate your device' in _activate_error.content"
+        fail_msg: "/activate?error did not render Fence's activation form: {{ _activate_error.content | truncate(200) }}"
+
+    - name: Fetch the device approved page
+      ansible.builtin.uri:
+        url: "{{ origin }}/activate/approved"
+        follow_redirects: none
+        status_code: 200
+        return_content: yes
+      register: _approved
+
+    - name: Assert the device approved page is Fence's
+      ansible.builtin.assert:
+        that: "'Device approved' in _approved.content"
+        fail_msg: "/activate/approved did not render Fence's approval page: {{ _approved.content | truncate(200) }}"
+
+    - name: Request a device authorization through the proxy
+      ansible.builtin.uri:
+        url: "{{ origin }}/auth/oauth2/device_authorization"
+        method: POST
+        body_format: form-urlencoded
+        body:
+          client_id: trowel-cli
+        follow_redirects: none
+        status_code: 200
+        return_content: yes
+      register: _device_auth
+
+    - name: Assert the device authorization advertises the public activation page
+      ansible.builtin.assert:
+        that:
+          - _device_auth.json.verification_uri == origin ~ '/activate'
+          - _device_auth.json.verification_uri_complete.startswith(origin ~ '/activate?user_code=')
+          - _device_auth.json.device_code | default('') | length > 0
+        fail_msg: "Device authorization response is wrong: {{ _device_auth.content }}"
+
+    - name: Exchange a bogus device code at the advertised token endpoint
+      ansible.builtin.uri:
+        url: "{{ origin }}/auth/oauth2/token"
+        method: POST
+        body_format: form-urlencoded
+        body:
+          grant_type: urn:ietf:params:oauth:grant-type:device_code
+          device_code: bogus
+          client_id: trowel-cli
+        follow_redirects: none
+        status_code: 400
+        return_content: yes
+      register: _token
+
+    - name: Assert the token endpoint rejected the bogus code as invalid_grant
+      ansible.builtin.assert:
+        that: _token.json.error == 'invalid_grant'
+        fail_msg: "Token endpoint did not return invalid_grant: {{ _token.content }}"
