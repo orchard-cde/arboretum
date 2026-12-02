@@ -5,23 +5,36 @@ proxy_server_name: _
 proxy_tls_cert: ""
 proxy_tls_key: ""
 proxy_backends:
-  - name: trellis
-    path: /api/
+  - name: trellis-health            # ALB health check; permitAll on Trellis, 401 on Canopy
+    path: "= /api/health"
     upstream: "127.0.0.1:{{ trellis_port | default(8080) }}"
+  - name: trellis-auth-config       # trowel reads the issuer here with no token
+    path: "= /api/auth/config"
+    upstream: "127.0.0.1:{{ trellis_port | default(8080) }}"
+  - name: api                       # browser session -> Canopy BFF; bearer -> Trellis
+    path: /api/
+    upstream: "127.0.0.1:{{ canopy_port | default(3000) }}"
+    bearer_upstream: "127.0.0.1:{{ trellis_port | default(8080) }}"
   # Canopy's backend serves the browser's session check (the UI layout calls
   # /auth/session on load). Exact match wins over the /auth/ prefix below, so
   # the session check reaches Canopy and every other /auth/ path still reaches Fence.
-  - name: canopy-session
+  - name: canopy-session            # unchanged
     path: "= /auth/session"
     upstream: "127.0.0.1:{{ canopy_port | default(3000) }}"
+  - name: fence-device-verification # Fence hardcodes this root path (orchard bug, see README)
+    path: "= /oauth2/device_verification"
+    upstream: "127.0.0.1:{{ fence_port | default(7779) }}"
+    forwarded_prefix: /auth
   - name: fence
     path: /auth/
     upstream: "127.0.0.1:{{ fence_port | default(7779) }}"
-# When true, nginx serves the Canopy UI at "/" in addition to proxying "/api/"
-# to Trellis — a single public origin. This is the default because the standard
-# deployment is single-host (Canopy co-located with the proxy). The "/" upstream
-# below assumes Canopy is local; for a multi-host layout where the proxy node is
-# separate from Canopy, set proxy_serve_ui=false.
+    strip_prefix: true
+    forwarded_prefix: /auth
+# When true, nginx serves the Canopy UI at "/" in addition to the API and auth
+# locations above — a single public origin. The "/" location proxies to
+# proxy_ui_upstream; on a multi-host layout set it to the Canopy node instead of
+# turning proxy_serve_ui off, because sign-in needs the UI on the public origin.
 proxy_serve_ui: true
+proxy_ui_upstream: "127.0.0.1:{{ canopy_port }}"
 canopy_port: 3000
 orchard_nginx_bin: ""

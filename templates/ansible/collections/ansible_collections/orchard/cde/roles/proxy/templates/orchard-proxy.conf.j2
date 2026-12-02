@@ -9,13 +9,24 @@ server {
 
 {% for backend in proxy_backends %}
     location {{ backend.path }} {
-        # No trailing slash: forward the full request URI so the backend's own
-        # path prefix (e.g. Trellis serves its API under /api) is preserved.
-        proxy_pass http://{{ backend.upstream }};
-        proxy_set_header Host $host;
+        # No trailing slash is the rule: forward the full request URI so the
+        # backend's own path prefix (e.g. Trellis serves its API under /api) is
+        # preserved. Only strip_prefix backends take one, to drop the location prefix.
+        # $http_host keeps the port that $host drops, which Canopy needs for its
+        # callback URL. The bearer if block inherits the proxy_set_header lines.
+{% if backend.bearer_upstream is defined %}
+        if ($http_authorization ~* "^Bearer ") {
+            proxy_pass http://{{ backend.bearer_upstream }};
+        }
+{% endif %}
+        proxy_pass http://{{ backend.upstream }}{{ '/' if backend.strip_prefix | default(false) else '' }};
+        proxy_set_header Host $http_host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
+{% if backend.forwarded_prefix is defined %}
+        proxy_set_header X-Forwarded-Prefix {{ backend.forwarded_prefix }};
+{% endif %}
     }
 {% endfor %}
 {% if proxy_serve_ui %}
@@ -23,10 +34,10 @@ server {
         # No trailing slash: forward the full request URI unmodified so percent-encoded
         # characters (e.g. Next.js chunk paths with %5B%5D for [id] segments) are
         # not decoded by nginx and rejected by Tomcat's URI validation.
-        proxy_pass http://127.0.0.1:{{ canopy_port }};
+        proxy_pass http://{{ proxy_ui_upstream }};
         # ⚠ Keep this in sync with the backends block above — the same
-        # no-trailing-slash rule applies here for the same reason.
-        proxy_set_header Host $host;
+        # no-trailing-slash and $http_host rules apply here.
+        proxy_set_header Host $http_host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
