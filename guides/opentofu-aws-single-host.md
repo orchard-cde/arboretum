@@ -131,8 +131,8 @@ small wrapper module or root configuration that sets the backend, then
   tarballs are downloaded and installed without checksum verification.
 - **Single-AZ RDS.** The database is not Multi-AZ by default, so it has no
   automatic failover.
-- **HTTP-only unless `certificate_arn` is set.** Without a certificate, the
-  ALB serves plain HTTP.
+- **HTTP-only.** The ALB serves plain HTTP; `certificate_arn` is parked until
+  [#31](https://github.com/orchard-cde/arboretum/issues/31) lands.
 - **The ALB is always-on.** It incurs cost for the lifetime of the
   deployment, independent of traffic.
 
@@ -147,7 +147,8 @@ For anything beyond a quick trial, consider:
   exposed as a variable — add it in your own fork if needed).
 - Tightening `web_ingress_cidr` to the smallest CIDR that covers your actual
   clients.
-- Setting `certificate_arn` so traffic to the ALB is encrypted.
+- Terminating TLS in front of the ALB yourself until `certificate_arn` is
+  supported (#31).
 
 ## Teardown
 

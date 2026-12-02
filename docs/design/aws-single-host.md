@@ -157,8 +157,8 @@ password).
 
 ## 11. TLS & DNS
 
-TLS is terminated at the ALB: pass `certificate_arn` (an ACM cert) to add an
-HTTPS `:443` listener and redirect `:80`. Optionally pass `route53_zone_id` +
+The ALB serves HTTP only: `certificate_arn` is parked (rejected by variable
+validation) until browser sign-in over TLS lands (issue #31). Optionally pass `route53_zone_id` +
 `record_name` for an alias record to the ALB. A variable precondition ensures a
 `record_name` is not requested without a hosted zone.
 

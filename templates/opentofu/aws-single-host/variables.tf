@@ -104,7 +104,7 @@ variable "canopy_version" {
 }
 
 variable "certificate_arn" {
-  description = "ACM certificate ARN. When set, adds an HTTPS :443 listener and redirects :80 to :443."
+  description = "Parked: any non-null value is rejected until browser sign-in over TLS lands (arboretum issue #31)."
   type        = string
   default     = null
 
