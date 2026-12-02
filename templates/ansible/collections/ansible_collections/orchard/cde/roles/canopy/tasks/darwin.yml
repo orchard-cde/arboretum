@@ -63,9 +63,11 @@
 - name: Restart Canopy now if its binary changed
   ansible.builtin.meta: flush_handlers
 
-- name: Wait for Canopy to listen
-  ansible.builtin.wait_for:
-    host: 127.0.0.1
-    port: "{{ canopy_port }}"
-    timeout: 60
+- name: Wait for Canopy health endpoint
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ canopy_port }}/actuator/health"
+  register: result
+  until: result.status == 200
+  retries: 12
+  delay: 5
   when: not ansible_check_mode

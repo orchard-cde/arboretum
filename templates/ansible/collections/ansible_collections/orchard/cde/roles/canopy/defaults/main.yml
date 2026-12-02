@@ -7,6 +7,9 @@ canopy_port: 3000
 # /api/** to. orchard-ui-backend reads ORCHARD_CORE_BASE_URL and appends the
 # request path itself, so this must NOT include /api.
 canopy_core_base_url: "http://127.0.0.1:{{ trellis_port | default(8080) }}"
+# The client secret is deliberately not passed: orchard-ui is a public client using PKCE.
+canopy_fence_issuer_uri: "{{ fence_issuer }}"
+canopy_fence_client_id: "{{ fence_client_id }}"
 canopy_tls_cert: ""
 canopy_tls_key: ""
 canopy_release_base_url: https://github.com/orchard-cde/orchard-ui/releases/download
