@@ -14,3 +14,8 @@ orchard_secrets_dir: "{{ lookup('ansible.builtin.env', 'HOME') }}/.config/orchar
 # orchard_db_password / orchard_gateway_client_secret with -e to change the value everywhere.
 orchard_db_password: "{{ lookup('ansible.builtin.password', orchard_secrets_dir ~ '/postgres_db_password', length=48, chars=['ascii_letters', 'digits']) }}"
 orchard_gateway_client_secret: "{{ lookup('ansible.builtin.password', orchard_secrets_dir ~ '/fence_gateway_client_secret', length=48, chars=['ascii_letters', 'digits']) }}"
+# The one public origin every browser-facing URL derives from; overriding it once is enough.
+orchard_public_origin: "{{ __orchard_public_origin }}"
+fence_issuer: "{{ orchard_public_origin }}/auth"
+fence_redirect_uri: "{{ orchard_public_origin }}/login/oauth2/code/fence"
+fence_client_id: orchard-ui
