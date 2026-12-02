@@ -15,6 +15,13 @@
     path: /dev/kvm
   register: _dev_kvm
 
+# qemu-system-common on Ubuntu 24.04 does not create the kvm group itself.
+- name: Ensure the kvm group exists
+  ansible.builtin.group:
+    name: kvm
+    system: yes
+  when: _dev_kvm.stat.exists
+
 - name: Add orchard user to kvm group for hardware acceleration
   ansible.builtin.user:
     name: "{{ orchard_user }}"
