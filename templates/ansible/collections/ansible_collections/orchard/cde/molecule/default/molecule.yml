@@ -7,10 +7,12 @@ platforms:
   - name: instance
     image: geerlingguy/docker-ubuntu2404-ansible:latest
     pre_build_image: true
+    command: /lib/systemd/systemd
+    privileged: true
+    cgroupns_mode: host
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
 provisioner:
   name: ansible
-  config_options:
-    defaults:
-      collections_path: ${MOLECULE_COLLECTIONS_PATH:-./collections}
 verifier:
   name: ansible

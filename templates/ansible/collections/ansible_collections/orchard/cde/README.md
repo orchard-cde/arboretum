@@ -235,6 +235,25 @@ ansible-playbook collections/ansible_collections/orchard/cde/playbooks/site.yml
 
 No grove or user data carries over. Back up anything you need first.
 
+## Testing
+
+The molecule scenario (`molecule/default`) converges the `common`, `qemu`, and
+`fence` roles on `geerlingguy/docker-ubuntu2404-ansible` (a minimized Ubuntu
+24.04 with systemd) and then runs `verify.yml`. CI runs it on every template
+change. Molecule installs the collection and its dependencies itself, so
+locally it is one command from this directory:
+
+```sh
+uv tool run --from molecule --with ansible-core --with 'molecule-plugins[docker]' molecule test
+```
+
+On macOS with podman instead of Docker, point the driver at the podman machine
+socket first:
+
+```sh
+export DOCKER_HOST=unix://$(podman machine inspect --format '{{.ConnectionInfo.PodmanSocket.Path}}')
+```
+
 ## Secrets
 
 Set database passwords and other sensitive vars via:

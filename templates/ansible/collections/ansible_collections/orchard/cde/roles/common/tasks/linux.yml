@@ -63,6 +63,14 @@
     state: present
   when: ansible_pkg_mgr == "apt"
 
+# Minimized images exclude /usr/share/man; Temurin's postinst update-alternatives fails without man1.
+- name: Ensure the man1 directory exists for the JDK postinst
+  ansible.builtin.file:
+    path: /usr/share/man/man1
+    state: directory
+    mode: "0755"
+  when: ansible_pkg_mgr == "apt"
+
 - name: Install JDK {{ java_version }}
   ansible.builtin.package:
     name: "temurin-{{ java_version }}-jdk"

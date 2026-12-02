@@ -5,6 +5,6 @@
   vars:
     trellis_nursery_provider: qemu
   roles:
-    - role: common
-    - role: qemu
-    - role: fence
+    - role: orchard.cde.common
+    - role: orchard.cde.qemu
+    - role: orchard.cde.fence
