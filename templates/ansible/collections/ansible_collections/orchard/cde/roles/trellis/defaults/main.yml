@@ -28,3 +28,10 @@ trellis_aws_nursery_ssh_key_path: "{{ orchard_home }}/.ssh/orchard_ed25519"
 trellis_aws_nursery_ssh_public_key: ""
 # Path to the private key staged by the OpenTofu User Data (fetched from SSM).
 trellis_aws_nursery_ssh_key_src: ""
+
+# --- Authentication -----------------------------------------------------
+# JWT validation against the Fence issuer. On the Linux native release binary
+# these have no effect until orchard ships the fix for #282 item 3 (AOT froze
+# the permissive security chain); jar-mode Trellis honours them.
+trellis_oauth2_enabled: true
+trellis_oauth2_issuer_uri: "{{ fence_issuer }}"
