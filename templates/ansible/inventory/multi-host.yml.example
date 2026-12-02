@@ -1,36 +1,64 @@
 ---
-trellis:
-  hosts:
-    trellis-node-1:
-      ansible_host: 10.0.0.1
-      ansible_user: ubuntu
-canopy:
-  hosts:
-    canopy-node-1:
-      ansible_host: 10.0.0.2
-      ansible_user: ubuntu
-fence:
-  hosts:
-    fence-node-1:
-      ansible_host: 10.0.0.4
-      ansible_user: ubuntu
-proxy:
-  hosts:
-    proxy-node-1:
-      ansible_host: 10.0.0.3
-      ansible_user: ubuntu
-      # Backends default to 127.0.0.1, which only works when proxy shares a
-      # host with trellis/fence. Point them at the real nodes instead:
-      proxy_backends:
-        - name: trellis
-          path: /api/
-          upstream: "10.0.0.1:8080"
-        - name: fence
-          path: /auth/
-          upstream: "10.0.0.4:7779"
-orchard:
+all:
+  vars:
+    # Public address of the proxy node; the Fence issuer and redirect URI derive from it.
+    orchard_public_origin: http://10.0.0.3
   children:
-    trellis: {}
-    canopy: {}
-    fence: {}
-    proxy: {}
+    trellis:
+      hosts:
+        trellis-node-1:
+          ansible_host: 10.0.0.1
+          ansible_user: ubuntu
+    canopy:
+      hosts:
+        canopy-node-1:
+          ansible_host: 10.0.0.2
+          ansible_user: ubuntu
+          canopy_core_base_url: http://10.0.0.1:8080
+    fence:
+      hosts:
+        fence-node-1:
+          ansible_host: 10.0.0.4
+          ansible_user: ubuntu
+    proxy:
+      hosts:
+        proxy-node-1:
+          ansible_host: 10.0.0.3
+          ansible_user: ubuntu
+          # Upstreams default to 127.0.0.1, which only works when proxy shares a
+          # host with the other services. Point them at the real nodes. An override
+          # replaces the whole proxy_backends list, so all seven entries are listed.
+          proxy_ui_upstream: "10.0.0.2:3000"
+          proxy_backends:
+            - name: trellis-health
+              path: "= /api/health"
+              upstream: "10.0.0.1:8080"
+            - name: trellis-auth-config
+              path: "= /api/auth/config"
+              upstream: "10.0.0.1:8080"
+            - name: api
+              path: /api/
+              upstream: "10.0.0.2:3000"
+              bearer_upstream: "10.0.0.1:8080"
+            - name: canopy-session
+              path: "= /auth/session"
+              upstream: "10.0.0.2:3000"
+            - name: fence-device-verification
+              path: "= /oauth2/device_verification"
+              upstream: "10.0.0.4:7779"
+              forwarded_prefix: /auth
+            - name: fence-activate
+              path: /activate
+              upstream: "10.0.0.4:7779"
+              forwarded_prefix: /auth
+            - name: fence
+              path: /auth/
+              upstream: "10.0.0.4:7779"
+              strip_prefix: true
+              forwarded_prefix: /auth
+    orchard:
+      children:
+        trellis: {}
+        canopy: {}
+        fence: {}
+        proxy: {}

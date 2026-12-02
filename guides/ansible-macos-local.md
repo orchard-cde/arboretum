@@ -67,7 +67,13 @@ profile, where every request is authenticated as `dev@localhost`. Use only on
 trusted networks or behind the macOS firewall, and set
 `fence_google_client_id` / `fence_google_client_secret` for real authentication.
 
-Open <http://localhost:8000>. Files live in `~/Library/Orchard`, logs in
+Open <http://localhost:8000>: Canopy redirects to Fence at
+`http://localhost:8000/auth`, which in standalone mode signs you in as
+`dev@localhost` and returns you to the UI. The first sign-in of a browser session
+may land on `/signin?error` once (orchard #281); reload. Without a refresh token
+the session re-authenticates about every 5 minutes (orchard #282). Sign-in uses
+the origin `http://localhost:8000`, so open that address rather than `127.0.0.1`.
+Files live in `~/Library/Orchard`, logs in
 `~/Library/Orchard/logs/<service>.log`, agents in
 `~/Library/LaunchAgents/dev.orchard.<service>.plist` (mode 0600 — they hold
 the service secrets). `launchctl print gui/$(id -u)/dev.orchard.trellis` shows
