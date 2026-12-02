@@ -219,6 +219,22 @@ emulation.
 > aarch64 binary path, which is macOS-only. The role is correct and inert until
 > that fix lands.
 
+## Upgrading
+
+Orchard is pre-1.0 and its database migrations were reset between releases
+(most recently between v0.5.0 and v0.6.0). Bumping `trellis_version` on an
+existing install and re-running `site.yml` fails Flyway validation against the
+old schema. Upgrades from an earlier pin are not supported yet.
+
+To move to a newer release, tear down and reinstall:
+
+```sh
+ansible-playbook collections/ansible_collections/orchard/cde/playbooks/cleanup.yml
+ansible-playbook collections/ansible_collections/orchard/cde/playbooks/site.yml
+```
+
+No grove or user data carries over. Back up anything you need first.
+
 ## Secrets
 
 Set database passwords and other sensitive vars via:

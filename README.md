@@ -25,15 +25,16 @@ Choose the template that matches where you want to run Orchard:
 
 | Form factor | When to use it | Status |
 |---|---|---|
-| **Ansible** | You manage infrastructure with Ansible playbooks — Linux hosts, or your own Mac ([guide](guides/ansible-macos-local.md)). | 🚧 The fourth template — ready now. |
+| **Ansible** | You manage infrastructure with Ansible playbooks — Linux hosts, or your own Mac. | ✅ Available — [macOS guide](guides/ansible-macos-local.md), [gateway guide](guides/ansible-gateway-deployment.md). |
 | **OpenTofu** | Stand up Orchard as infrastructure-as-code on AWS (ALB + single instance + RDS). | ✅ Available — [guide](guides/opentofu-aws-single-host.md). |
 | **Helm / Kubernetes** | You already run a cluster. | 🌱 Next. |
 | **Shell bootstrap** | A fresh single VM, no orchestrator. | 🌱 Planned. |
 
-> **Heads up:** templates are still being grown. The Ansible and OpenTofu
-> templates are ready to use now. Watch the repo for more.
+Orchard and these templates are early-stage. Known problems are tracked in
+[Issues](https://github.com/orchard-cde/arboretum/issues); check there before
+filing a new one.
 
-## Planned layout
+## Layout
 
 Each template is self-contained — copy one `templates/<form-factor>/` directory,
 read its guide, and deploy without touching the others. This `README.md` is a
@@ -45,8 +46,8 @@ arboretum/
 ├── templates/
 │   ├── ansible/         # Ansible playbooks
 │   ├── opentofu/        # AWS single-host
-│   ├── helm/            # Kubernetes / Helm chart (next)
-│   └── bootstrap/       # shell scripts for a fresh single VM (planned)
+│   ├── helm/            # Kubernetes / Helm chart (planned, not yet present)
+│   └── bootstrap/       # shell scripts for a fresh single VM (planned, not yet present)
 └── guides/              # one guide per template
 ```
 
