@@ -94,7 +94,7 @@ variable "db_username" {
 variable "trellis_version" {
   description = "Orchard server (Trellis) release tag to install."
   type        = string
-  default     = "v0.6.0"
+  default     = "v0.7.0"
 }
 
 variable "canopy_version" {

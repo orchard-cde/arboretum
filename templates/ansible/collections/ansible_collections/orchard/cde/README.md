@@ -25,7 +25,7 @@ ansible-playbook collections/ansible_collections/orchard/cde/playbooks/site.yml
 
 | Variable | Default | Description |
 |---|---|---|---|
-| `trellis_version` | `v0.6.0` | Orchard release tag for Trellis |
+| `trellis_version` | `v0.7.0` | Orchard release tag for Trellis |
 | `trellis_port` | `8080` | Trellis server port |
 | `trellis_db_url` | `jdbc:postgresql://localhost:5432/orchard` | Trellis database JDBC URL |
 | `trellis_db_user` | `orchard` | Trellis database user |
@@ -33,8 +33,8 @@ ansible-playbook collections/ansible_collections/orchard/cde/playbooks/site.yml
 | `canopy_version` | `v0.5.0` | orchard-ui release tag for Canopy |
 | `canopy_port` | `3000` | Canopy UI port |
 | `canopy_core_base_url` | `http://127.0.0.1:8080` | Trellis core origin the Canopy BFF proxies `/api` to (origin only, no `/api` suffix) |
-| `fence_version` | `v0.6.0` | Orchard release tag for Fence (same release train as Trellis; bump together) |
-| `gateway_version` | `v0.6.0` | Orchard release tag for Gateway (same release train as Trellis; bump together) |
+| `fence_version` | `v0.7.0` | Orchard release tag for Fence (same release train as Trellis; bump together) |
+| `gateway_version` | `v0.7.0` | Orchard release tag for Gateway (same release train as Trellis; bump together) |
 | `fence_port` | `7779` | Fence authorization server port |
 | `fence_issuer` | `http://localhost/auth` | Public OIDC issuer URL (must match the proxy's `/auth/` prefix) |
 | `fence_client_id` | `orchard-ui` | OAuth2 client ID Canopy uses against Fence |
@@ -70,7 +70,7 @@ rather than failing loudly. Set both `fence_google_client_id` and
 Override any variable with `--extra-vars`:
 
 ```sh
-ansible-playbook ... --extra-vars "trellis_port=9090 trellis_version=v0.6.0"
+ansible-playbook ... --extra-vars "trellis_port=9090 trellis_version=v0.7.0"
 ```
 
 ## Reverse proxy
@@ -222,7 +222,7 @@ emulation.
 ## Upgrading
 
 Orchard is pre-1.0 and its database migrations were reset between releases
-(most recently between v0.5.0 and v0.6.0). Bumping `trellis_version` on an
+(most recently between v0.6.0 and v0.7.0). Bumping `trellis_version` on an
 existing install and re-running `site.yml` fails Flyway validation against the
 old schema. Upgrades from an earlier pin are not supported yet.
 
