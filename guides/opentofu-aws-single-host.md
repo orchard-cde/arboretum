@@ -54,7 +54,7 @@ S3, fetches the database password from SSM, and runs the single-host Ansible
 playbook against `localhost` with `--skip-tags postgres` (Postgres runs on
 RDS, not on the box) and `proxy_serve_ui=true` (nginx serves the Canopy UI at
 `/` and proxies `/api/` to Trellis). The playbook installs Trellis
-(`trellis_version`, default `v0.6.0`) and Canopy (`canopy_version`, default
+(`trellis_version`, default `v0.7.0`) and Canopy (`canopy_version`, default
 `v0.5.0`) from GitHub release tarballs.
 
 ## Accessing the instance
