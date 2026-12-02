@@ -74,8 +74,11 @@ Canopy (`orchard-ui-backend`) is itself a BFF that can proxy `/api` to Trellis
 via `ORCHARD_CORE_BASE_URL` (the Trellis *origin*, no `/api` suffix). In the
 single-host nginx layout the browser reaches Trellis through nginx directly;
 `ORCHARD_CORE_BASE_URL` gives Canopy a correct upstream for any direct access.
-Auth is browser-side (headers pass through unchanged), so routing `/api`
-straight to Trellis is transparent.
+`/api/` goes to Canopy for browser sessions and straight to Trellis when an
+`Authorization: Bearer` header is present; `/api/health` and
+`/api/auth/config` always reach Trellis. `/auth/` is stripped to Fence, and
+`/activate` and `/oauth2/device_verification` reach Fence unstripped (its
+device-flow pages).
 
 ## 5. Compute
 

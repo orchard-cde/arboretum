@@ -107,6 +107,11 @@ variable "certificate_arn" {
   description = "ACM certificate ARN. When set, adds an HTTPS :443 listener and redirects :80 to :443."
   type        = string
   default     = null
+
+  validation {
+    condition     = var.certificate_arn == null
+    error_message = "certificate_arn is parked: browser sign-in needs an https origin end to end (see arboretum issue #31). Leave it null."
+  }
 }
 
 variable "route53_zone_id" {

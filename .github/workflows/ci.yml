@@ -74,6 +74,9 @@ jobs:
       - name: Validate
         run: tofu validate
 
+      - name: Test
+        run: tofu test
+
   ansible-macos-check:
     name: Ansible macOS check
     runs-on: macos-latest

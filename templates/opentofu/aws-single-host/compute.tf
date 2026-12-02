@@ -38,6 +38,8 @@ resource "aws_launch_template" "this" {
     db_username       = var.db_username
     trellis_version   = var.trellis_version
     canopy_version    = var.canopy_version
+    public_origin     = local.public_origin
+    public_host       = local.public_host
 
     enable_aws_nursery     = var.enable_aws_nursery
     seedling_ssh_key_param = var.enable_aws_nursery ? aws_ssm_parameter.seedling_ssh_key[0].name : ""

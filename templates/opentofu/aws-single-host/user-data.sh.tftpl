@@ -52,6 +52,10 @@ set -x
 cd /opt/orchard-bootstrap
 ansible-galaxy collection install -r requirements.yml
 
+# The instance resolves its own public hostname to the local nginx, so Canopy's
+# discovery and the proxy check need neither the ALB nor its security group.
+echo "127.0.0.1 ${public_host}" >> /etc/hosts
+
 # --- Run the single-host playbook against localhost ----------------------
 # Postgres is external (RDS), so skip the local postgres role.
 ansible-playbook collections/ansible_collections/orchard/cde/playbooks/site.yml \
@@ -61,6 +65,7 @@ ansible-playbook collections/ansible_collections/orchard/cde/playbooks/site.yml 
   -e "trellis_db_url=jdbc:postgresql://${rds_address}:${rds_port}/${db_name}" \
   -e "trellis_db_user=${db_username}" \
   -e "proxy_serve_ui=true" \
+  -e "orchard_public_origin=${public_origin}" \
 %{ if enable_aws_nursery ~}
   -e "trellis_nursery_provider=aws" \
   -e "trellis_aws_nursery_region=${region}" \

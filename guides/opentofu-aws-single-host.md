@@ -72,12 +72,9 @@ Manager to work.
 
 ## Enabling HTTPS
 
-By default the ALB listens on HTTP only. To enable HTTPS:
-
-1. Create or import a certificate in [ACM](https://console.aws.amazon.com/acm/)
-   in the same region as your deployment.
-2. Set `certificate_arn` in your `.tfvars` to the certificate's ARN. This
-   adds an HTTPS `:443` listener and redirects `:80` to `:443`.
+The ALB listens on HTTP only. `certificate_arn` is rejected by variable
+validation until browser sign-in over TLS is supported end to end; progress
+is tracked in [arboretum issue #31](https://github.com/orchard-cde/arboretum/issues/31).
 
 Optionally, point a DNS name at the ALB automatically:
 
