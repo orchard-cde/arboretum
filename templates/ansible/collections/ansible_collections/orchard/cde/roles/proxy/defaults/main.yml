@@ -18,7 +18,7 @@ proxy_backends:
   # Canopy's backend serves the browser's session check (the UI layout calls
   # /auth/session on load). Exact match wins over the /auth/ prefix below, so
   # the session check reaches Canopy and every other /auth/ path still reaches Fence.
-  - name: canopy-session            # unchanged
+  - name: canopy-session
     path: "= /auth/session"
     upstream: "127.0.0.1:{{ canopy_port | default(3000) }}"
   - name: fence-device-verification # Fence hardcodes this root path (orchard #346)

@@ -18,8 +18,13 @@ On WSL2, systemd must be enabled (`[boot] systemd=true` in `/etc/wsl.conf`).
 
 ```sh
 cd templates/ansible
-ansible-playbook collections/ansible_collections/orchard/cde/playbooks/site.yml
+ansible-playbook collections/ansible_collections/orchard/cde/playbooks/site.yml \
+  -e orchard_public_origin=http://<address browsers will use>
 ```
+
+`orchard_public_origin` is required for any browser not on the host itself: the
+default `http://localhost` makes Fence redirect a remote browser to its own
+machine and reject Canopy's callback.
 
 ## Variables
 
@@ -32,9 +37,9 @@ ansible-playbook collections/ansible_collections/orchard/cde/playbooks/site.yml
 | `trellis_db_password` | `CHANGEME` | Trellis database password |
 | `canopy_version` | `v0.5.0` | orchard-ui release tag for Canopy |
 | `canopy_port` | `3000` | Canopy UI port |
-| `canopy_fence_issuer_uri` | `{{ fence_issuer }}` | Issuer Canopy signs users in against; `""` turns browser sign-in off |
+| `canopy_fence_issuer_uri` | `{{ fence_issuer }}` | Issuer Canopy signs users in against; `""` turns browser sign-in off only together with `trellis_oauth2_enabled=false` (see Browser sign-in below) |
 | `canopy_fence_client_id` | `{{ fence_client_id }}` | Client ID Canopy presents to Fence. No secret is passed: Fence registers `orchard-ui` as a public client using PKCE |
-| `trellis_oauth2_enabled` | `true` | Validate bearer JWTs against the Fence issuer. No effect on the Linux native release binary until orchard ships the fix for orchard #282 item 3; jar-mode Trellis (the macOS guide's build) honours it |
+| `trellis_oauth2_enabled` | `true` | Validate bearer JWTs against the Fence issuer. Ignored by the Linux native release binary (see Browser sign-in below) |
 | `trellis_oauth2_issuer_uri` | `{{ fence_issuer }}` | Issuer Trellis validates JWTs against |
 | `canopy_core_base_url` | `http://127.0.0.1:8080` | Trellis core origin the Canopy BFF proxies `/api` to (origin only, no `/api` suffix) |
 | `fence_version` | `v0.7.0` | Orchard release tag for Fence (same release train as Trellis; bump together) |
@@ -81,7 +86,17 @@ refresh token a session re-authenticates about every 5 minutes (orchard #282).
 The device flow (`trowel login`) lives at `<origin>/activate` and
 `<origin>/oauth2/device_verification`: Fence v0.7.0 advertises those paths
 without the `/auth` prefix (orchard #346), so the proxy carries two extra
-routes for them. Set `canopy_fence_issuer_uri=""` to turn sign-in off.
+routes for them.
+
+Until orchard #282 item 3 ships, a Linux native-binary install accepts any
+bearer token on `/api/` and standalone Fence signs in anyone who can reach the
+origin, so the network boundary (`web_ingress_cidr`, a firewall) is the only
+access control.
+
+To turn sign-in off, set both `canopy_fence_issuer_uri=""` and
+`trellis_oauth2_enabled=false`. Turning off Canopy's sign-in alone sends token-less API
+calls to a jar-mode Trellis that still enforces tokens, so every `/api/` call
+returns 401.
 
 Override any variable with `--extra-vars`:
 
@@ -92,8 +107,9 @@ ansible-playbook ... --extra-vars "trellis_port=9090 trellis_version=v0.7.0"
 ## Reverse proxy
 
 A dedicated `proxy` role (nginx) provides a single public origin,
-`orchard_public_origin`. Locations are matched in this order, and every one
-sends `Host $http_host` so Fence and Canopy see the public host:
+`orchard_public_origin`. nginx picks an exact (`=`) match first, then the
+longest matching prefix, so the order of the list does not matter. Every
+location sends `Host $http_host` so Fence and Canopy see the public host:
 
 | Location | Upstream | Notes |
 |---|---|---|

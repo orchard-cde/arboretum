@@ -25,25 +25,27 @@ to keep the surface small; multi-host is future work (§14).
 ```
                  Internet
                     │
-             ┌──────▼───────┐         :443/:80  (TLS terminated here via ACM)
+             ┌──────▼───────┐         :80 only (HTTP; TLS parked, issue #31)
              │  ALB (public)│
              └──────┬───────┘
                     │ :80
-        ┌───────────▼─────────────┐   single EC2 instance (ASG, min=max=1)
-        │  nginx  (proxy role)    │
-        │   /      → Canopy :3000 │   UI (orchard-ui-backend)
-        │   /api/  → Trellis :8080│   API (orchard-server)
-        └───────┬─────────┬───────┘
+        ┌───────────▼─────────────────────────┐   single EC2 instance (ASG, min=max=1)
+        │  nginx  (proxy role)                │
+        │   /       → Canopy :3000            │   UI (orchard-ui-backend)
+        │   /api/   → Canopy :3000 (session)  │   BFF proxies /api to Trellis
+        │           → Trellis :8080 (bearer)  │   API (orchard-server)
+        │   /auth/  → Fence :7779 (stripped)  │   OIDC issuer
+        └───────┬─────────┬───────────────────┘
                 │         │ :8080
                 │         └────────────► Trellis ──► RDS PostgreSQL (private)
                 │ (nursery)
                 └── EC2 RunInstances ──► seedlings (private subnet, NAT egress)
 ```
 
-The instance runs three local processes — nginx (`:80`), Canopy (`:3000`),
-Trellis (`:8080`) — plus systemd units installed by Ansible. Only nginx is
-reachable from the ALB; Canopy, Trellis, and PostgreSQL are never exposed
-publicly.
+The instance runs nginx (`:80`), Canopy (`:3000`), Trellis (`:8080`), Fence
+(`:7779`) and Gateway (`:2222`) as systemd units installed by Ansible. Only
+nginx is reachable from the ALB; the other services and PostgreSQL are never
+exposed publicly.
 
 ## 3. Networking
 
@@ -56,29 +58,35 @@ publicly.
   internet (image pulls) but no public IP. In BYO mode the operator supplies
   `seedling_subnet_id`.
 
-Security groups form a strict chain: ALB accepts `:80`/`:443` from
-`web_ingress_cidr`; the instance accepts `:80` only from the ALB SG; RDS accepts
-`:5432` only from the instance SG; seedlings accept `:22` only from the instance
+Security groups form a strict chain: ALB accepts `:80` from
+`web_ingress_cidr` (`:443` only once `certificate_arn` is unparked, issue
+#31); the instance accepts `:80` only from the ALB SG; RDS accepts `:5432`
+only from the instance SG; seedlings accept `:22` only from the instance
 SG. Nothing accepts SSH from the internet — shell access is via SSM Session
 Manager.
 
 ## 4. Request routing (single public origin)
 
-The whole application answers on one origin. nginx routes by path:
+The whole application answers on one origin (`orchard_public_origin`, the
+ALB's HTTP address or `record_name`). nginx routes by path:
 
-- `/api/` → **Trellis** (`:8080`), forwarding the **full URI** (the `/api`
-  prefix is preserved, because Trellis serves its controllers under `/api`).
+- `/api/` → **Canopy** (`:3000`) for browser sessions; → **Trellis**
+  (`:8080`) when an `Authorization: Bearer` header is present. The full URI
+  is forwarded (the `/api` prefix is preserved, because Trellis serves its
+  controllers under `/api`).
+- `= /api/health` and `= /api/auth/config` → **Trellis** always (ALB health
+  check; `trowel` reads the issuer without a token).
+- `= /auth/session` → **Canopy** (session check).
+- `/auth/` → **Fence** (`:7779`), with the `/auth` prefix stripped.
+- `/activate` and `= /oauth2/device_verification` → **Fence** unstripped,
+  with `X-Forwarded-Prefix: /auth` (device-flow pages Fence advertises
+  without the prefix, orchard #346).
 - `/` → **Canopy** (`:3000`), which serves the UI.
 
-Canopy (`orchard-ui-backend`) is itself a BFF that can proxy `/api` to Trellis
-via `ORCHARD_CORE_BASE_URL` (the Trellis *origin*, no `/api` suffix). In the
-single-host nginx layout the browser reaches Trellis through nginx directly;
-`ORCHARD_CORE_BASE_URL` gives Canopy a correct upstream for any direct access.
-`/api/` goes to Canopy for browser sessions and straight to Trellis when an
-`Authorization: Bearer` header is present; `/api/health` and
-`/api/auth/config` always reach Trellis. `/auth/` is stripped to Fence, and
-`/activate` and `/oauth2/device_verification` reach Fence unstripped (its
-device-flow pages).
+Canopy (`orchard-ui-backend`) is a BFF: it proxies a signed-in browser's `/api`
+calls to Trellis via `ORCHARD_CORE_BASE_URL` (the Trellis *origin*, no `/api`
+suffix). Only bearer-carrying clients such as `trowel` reach Trellis through
+nginx directly.
 
 ## 5. Compute
 

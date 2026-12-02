@@ -26,8 +26,9 @@ tofu apply -var-file=my.tfvars
 At minimum, edit `my.tfvars` to set:
 
 - `region` — the AWS region to deploy into.
-- `web_ingress_cidr` — the CIDR allowed to reach the ALB on 80/443. Restrict
-  this to your office, VPN, or known client CIDR; don't leave it wide open.
+- `web_ingress_cidr` — the CIDR allowed to reach the ALB over HTTP (port 80).
+  Restrict this to your office, VPN, or known client CIDR; don't leave it wide
+  open.
 
 When the apply finishes, open the `app_url` output in a browser. The
 instance takes a few minutes after `apply` completes to finish bootstrapping
@@ -133,6 +134,10 @@ small wrapper module or root configuration that sets the backend, then
   automatic failover.
 - **HTTP-only.** The ALB serves plain HTTP; `certificate_arn` is parked until
   [#31](https://github.com/orchard-cde/arboretum/issues/31) lands.
+- **Auth is not an access control yet.** Until orchard #282 item 3 ships, a
+  Linux native-binary install accepts any bearer token on `/api/` and
+  standalone Fence signs in anyone who can reach the origin, so the network
+  boundary (`web_ingress_cidr`) is the only access control.
 - **The ALB is always-on.** It incurs cost for the lifetime of the
   deployment, independent of traffic.
 
@@ -147,8 +152,8 @@ For anything beyond a quick trial, consider:
   exposed as a variable — add it in your own fork if needed).
 - Tightening `web_ingress_cidr` to the smallest CIDR that covers your actual
   clients.
-- Terminating TLS in front of the ALB yourself until `certificate_arn` is
-  supported (#31).
+- TLS is not supported yet (#31); keep the ALB restricted with
+  `web_ingress_cidr`.
 
 ## Teardown
 
