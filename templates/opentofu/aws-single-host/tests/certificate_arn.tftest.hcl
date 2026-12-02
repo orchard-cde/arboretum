@@ -58,3 +58,23 @@ run "accepts_null_certificate_arn" {
     error_message = "app_url must be an http origin while TLS is parked"
   }
 }
+
+run "record_name_sets_public_origin" {
+  command = apply
+  variables {
+    record_name     = "orchard.example.com"
+    route53_zone_id = "Z0000000000000000000"
+  }
+  assert {
+    condition     = output.app_url == "http://orchard.example.com"
+    error_message = "app_url must be derived from record_name"
+  }
+  assert {
+    condition     = strcontains(base64decode(aws_launch_template.this.user_data), "orchard_public_origin=http://orchard.example.com")
+    error_message = "user-data must pass record_name's origin to the playbook"
+  }
+  assert {
+    condition     = strcontains(base64decode(aws_launch_template.this.user_data), "127.0.0.1 orchard.example.com")
+    error_message = "user-data must resolve record_name to the local nginx"
+  }
+}
