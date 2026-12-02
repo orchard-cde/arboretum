@@ -152,6 +152,21 @@
           - "'error=' not in _authorize.location"
         fail_msg: "Fence authorize did not return a code to the callback: {{ _authorize.location | default('none') }}"
 
+    - name: Start browser sign-in with a Host that carries a port
+      ansible.builtin.uri:
+        url: http://localhost/oauth2/authorization/fence
+        headers:
+          Host: localhost:8000
+        follow_redirects: none
+        status_code: 302
+      register: _login_port
+
+    - name: Assert the proxy keeps the port in the Host Canopy builds its callback from
+      ansible.builtin.assert:
+        that:
+          - "'redirect_uri=http://localhost:8000/login/oauth2/code/fence&' in (_login_port.location | urldecode) ~ '&'"
+        fail_msg: "Canopy callback lost the Host port: {{ _login_port.location | default('none') }}"
+
     - name: Fetch Canopy's auth session endpoint
       ansible.builtin.uri:
         url: "{{ origin }}/auth/session"
