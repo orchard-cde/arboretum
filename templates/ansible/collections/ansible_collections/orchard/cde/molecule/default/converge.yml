@@ -5,6 +5,12 @@
   vars:
     trellis_nursery_provider: qemu
   roles:
-    - role: common
-    - role: qemu
-    - role: fence
+    - role: orchard.cde.common
+    - role: orchard.cde.qemu
+    - role: orchard.cde.fence
+  handlers:
+    # The qemu role notifies the trellis role's handler (they share a play in
+    # playbooks/trellis.yml); trellis is not converged here.
+    - name: restart orchard-trellis
+      ansible.builtin.debug:
+        msg: Trellis is not installed in this scenario; nothing to restart.

@@ -2,6 +2,9 @@
 - name: Verify qemu role
   hosts: all
   gather_facts: yes
+  vars:
+    orchard_user: orchard
+    orchard_home: /opt/orchard
   tasks:
     - name: Check the role completed without KVM (expected in Docker)
       ansible.builtin.stat:
@@ -64,8 +67,6 @@
       ansible.builtin.stat:
         path: "{{ orchard_home }}/fence/fence.jar"
       register: _fence_jar
-      vars:
-        orchard_home: /opt/orchard
       failed_when: not _fence_jar.stat.exists
 
     - name: Check orchard-fence systemd unit is enabled

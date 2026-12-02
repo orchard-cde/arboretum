@@ -106,3 +106,20 @@ jobs:
             -e orchard_home="$root/orchard" \
             -e orchard_artifact_source=local -e local_artifacts_dir="$root/artifacts" \
             -e gateway_oauth2_client_secret=ci-placeholder
+
+  molecule:
+    name: Molecule (Ubuntu 24.04)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: templates/ansible/collections/ansible_collections/orchard/cde
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Install uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
+        with:
+          enable-cache: false
+      # Molecule's prerun installs the collection, its galaxy.yml dependencies,
+      # and the docker driver's collections; no separate ansible-galaxy step.
+      - name: Run the molecule scenario
+        run: uv tool run --from molecule --with ansible-core --with 'molecule-plugins[docker]' molecule test
