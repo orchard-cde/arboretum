@@ -74,38 +74,44 @@ jobs:
       - name: Validate
         run: tofu validate
 
-  ansible-macos-check:
-    name: Ansible macOS check
-    runs-on: macos-latest
-    defaults:
-      run:
-        working-directory: templates/ansible
-    steps:
-      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0  # v7.0.0
-      - name: Install uv
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
-        with:
-          enable-cache: false
-      - name: Install ansible-core
-        run: |
-          uv tool install 'ansible-core>=2.16'
-          echo "$(uv tool dir --bin)" >> "$GITHUB_PATH"
-      - name: Install collection dependencies
-        run: ansible-galaxy collection install -r requirements.yml
-      - name: Check-mode run of site.yml on the Darwin path
-        run: |
-          root="$(mktemp -d)"
-          trap 'rm -rf "$root"' EXIT
-          mkdir -p "$HOME/Library/LaunchAgents" "$root/artifacts" "$root/orchard"/{trellis,canopy,fence,gateway,proxy/tmp,logs}
-          touch "$root/artifacts"/{orchard-server.jar,orchard-ui-backend,fence.jar,gateway.jar}
-          ansible-playbook --check -i inventory/macos-local.yml \
-            collections/ansible_collections/orchard/cde/playbooks/site.yml \
-            --skip-tags postgres \
-            -e orchard_preflight=false -e orchard_java_bin=/usr/bin/java \
-            -e orchard_nginx_bin=/usr/bin/false \
-            -e orchard_home="$root/orchard" \
-            -e orchard_artifact_source=local -e local_artifacts_dir="$root/artifacts" \
-            -e gateway_oauth2_client_secret=ci-placeholder
+  # Disabled 2026-12-03: GitHub's hosted macOS arm64 runners are capacity-
+  # constrained and the job is cancelled unassigned after ~15 minutes on main
+  # and on PRs ("The job was not acquired by Runner of type hosted"). macOS is a
+  # developer-box target, not a production one, so the Darwin path is verified by
+  # a real local site.yml run instead. Re-enable when the queue recovers.
+  #
+  # ansible-macos-check:
+  #   name: Ansible macOS check
+  #   runs-on: macos-latest
+  #   defaults:
+  #     run:
+  #       working-directory: templates/ansible
+  #   steps:
+  #     - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0  # v7.0.0
+  #     - name: Install uv
+  #       uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
+  #       with:
+  #         enable-cache: false
+  #     - name: Install ansible-core
+  #       run: |
+  #         uv tool install 'ansible-core>=2.16'
+  #         echo "$(uv tool dir --bin)" >> "$GITHUB_PATH"
+  #     - name: Install collection dependencies
+  #       run: ansible-galaxy collection install -r requirements.yml
+  #     - name: Check-mode run of site.yml on the Darwin path
+  #       run: |
+  #         root="$(mktemp -d)"
+  #         trap 'rm -rf "$root"' EXIT
+  #         mkdir -p "$HOME/Library/LaunchAgents" "$root/artifacts" "$root/orchard"/{trellis,canopy,fence,gateway,proxy/tmp,logs}
+  #         touch "$root/artifacts"/{orchard-server.jar,orchard-ui-backend,fence.jar,gateway.jar}
+  #         ansible-playbook --check -i inventory/macos-local.yml \
+  #           collections/ansible_collections/orchard/cde/playbooks/site.yml \
+  #           --skip-tags postgres \
+  #           -e orchard_preflight=false -e orchard_java_bin=/usr/bin/java \
+  #           -e orchard_nginx_bin=/usr/bin/false \
+  #           -e orchard_home="$root/orchard" \
+  #           -e orchard_artifact_source=local -e local_artifacts_dir="$root/artifacts" \
+  #           -e gateway_oauth2_client_secret=ci-placeholder
 
   molecule:
     name: Molecule (Ubuntu 24.04)
