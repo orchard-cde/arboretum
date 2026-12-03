@@ -4,43 +4,48 @@ proxy_https_port: 443
 proxy_server_name: _
 proxy_tls_cert: ""
 proxy_tls_key: ""
+# Where each service lives as seen from the proxy. The defaults assume a single
+# host; a multi-host inventory overrides these three for the proxy group and the
+# routes below follow.
+proxy_trellis_upstream: "127.0.0.1:{{ trellis_port | default(8080) }}"
+proxy_canopy_upstream: "127.0.0.1:{{ canopy_port }}"
+proxy_fence_upstream: "127.0.0.1:{{ fence_port | default(7779) }}"
 proxy_backends:
   - name: trellis-health            # ALB health check; permitAll on Trellis, 401 on Canopy
     path: "= /api/health"
-    upstream: "127.0.0.1:{{ trellis_port | default(8080) }}"
+    upstream: "{{ proxy_trellis_upstream }}"
   - name: trellis-auth-config       # trowel reads the issuer here with no token
     path: "= /api/auth/config"
-    upstream: "127.0.0.1:{{ trellis_port | default(8080) }}"
+    upstream: "{{ proxy_trellis_upstream }}"
   - name: api                       # browser session -> Canopy BFF; bearer -> Trellis
     path: /api/
-    upstream: "127.0.0.1:{{ canopy_port | default(3000) }}"
-    bearer_upstream: "127.0.0.1:{{ trellis_port | default(8080) }}"
+    upstream: "{{ proxy_canopy_upstream }}"
+    bearer_upstream: "{{ proxy_trellis_upstream }}"
   # Canopy's backend serves the browser's session check (the UI layout calls
   # /auth/session on load). Exact match wins over the /auth/ prefix below, so
   # the session check reaches Canopy and every other /auth/ path still reaches Fence.
   - name: canopy-session
     path: "= /auth/session"
-    upstream: "127.0.0.1:{{ canopy_port | default(3000) }}"
+    upstream: "{{ proxy_canopy_upstream }}"
   - name: fence-device-verification # Fence hardcodes this root path (orchard #346)
     path: "= /oauth2/device_verification"
-    upstream: "127.0.0.1:{{ fence_port | default(7779) }}"
+    upstream: "{{ proxy_fence_upstream }}"
     forwarded_prefix: /auth
   # Device-flow pages. Fence advertises and redirects to /activate without the
   # /auth prefix (orchard #346), so the public origin serves it directly.
   - name: fence-activate
     path: /activate
-    upstream: "127.0.0.1:{{ fence_port | default(7779) }}"
+    upstream: "{{ proxy_fence_upstream }}"
     forwarded_prefix: /auth
   - name: fence
     path: /auth/
-    upstream: "127.0.0.1:{{ fence_port | default(7779) }}"
+    upstream: "{{ proxy_fence_upstream }}"
     strip_prefix: true
     forwarded_prefix: /auth
 # When true, nginx serves the Canopy UI at "/" in addition to the API and auth
-# locations above — a single public origin. The "/" location proxies to
-# proxy_ui_upstream; on a multi-host layout set it to the Canopy node instead of
-# turning proxy_serve_ui off, because sign-in needs the UI on the public origin.
+# locations above — a single public origin. Keep it on for multi-host layouts
+# too, because sign-in needs the UI on the public origin.
 proxy_serve_ui: true
-proxy_ui_upstream: "127.0.0.1:{{ canopy_port }}"
+proxy_ui_upstream: "{{ proxy_canopy_upstream }}"
 canopy_port: 3000
 orchard_nginx_bin: ""

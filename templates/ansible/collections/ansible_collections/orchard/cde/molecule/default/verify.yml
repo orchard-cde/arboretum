@@ -83,15 +83,16 @@
 - name: Verify auth routing through the proxy
   hosts: all
   gather_facts: no
+  module_defaults:
+    ansible.builtin.uri:
+      follow_redirects: none
+      return_content: yes
   vars:
     origin: http://localhost
   tasks:
     - name: Fetch the Fence discovery document through the proxy
       ansible.builtin.uri:
         url: "{{ origin }}/auth/.well-known/openid-configuration"
-        follow_redirects: none
-        status_code: 200
-        return_content: yes
       register: _discovery
 
     - name: Assert the issuer and endpoints are advertised under the public origin
@@ -107,9 +108,6 @@
     - name: Fetch the Fence JWKS through the proxy
       ansible.builtin.uri:
         url: "{{ origin }}/auth/oauth2/jwks"
-        follow_redirects: none
-        status_code: 200
-        return_content: yes
       register: _jwks
 
     - name: Assert the JWKS has keys
@@ -120,13 +118,11 @@
     - name: Confirm Fence itself does not serve the /auth prefix (negative control)
       ansible.builtin.uri:
         url: http://127.0.0.1:7779/auth/oauth2/jwks
-        follow_redirects: none
         status_code: 404
 
     - name: Start browser sign-in through Canopy
       ansible.builtin.uri:
         url: "{{ origin }}/oauth2/authorization/fence"
-        follow_redirects: none
         status_code: 302
       register: _login
 
@@ -140,7 +136,6 @@
     - name: Follow the redirect to Fence's authorize endpoint
       ansible.builtin.uri:
         url: "{{ _login.location }}"
-        follow_redirects: none
         status_code: 303
       register: _authorize
 
@@ -157,7 +152,6 @@
         url: http://localhost/oauth2/authorization/fence
         headers:
           Host: localhost:8000
-        follow_redirects: none
         status_code: 302
       register: _login_port
 
@@ -170,9 +164,6 @@
     - name: Fetch Canopy's auth session endpoint
       ansible.builtin.uri:
         url: "{{ origin }}/auth/session"
-        follow_redirects: none
-        status_code: 200
-        return_content: yes
       register: _session
 
     - name: Assert Canopy reports auth enabled
@@ -183,9 +174,6 @@
     - name: Fetch /api/health without a bearer
       ansible.builtin.uri:
         url: "{{ origin }}/api/health"
-        follow_redirects: none
-        status_code: 200
-        return_content: yes
       register: _health
 
     - name: Fetch /api/health with a bearer
@@ -193,17 +181,11 @@
         url: "{{ origin }}/api/health"
         headers:
           Authorization: Bearer x
-        follow_redirects: none
-        status_code: 200
-        return_content: yes
       register: _health_bearer
 
     - name: Fetch /api/auth/config
       ansible.builtin.uri:
         url: "{{ origin }}/api/auth/config"
-        follow_redirects: none
-        status_code: 200
-        return_content: yes
       register: _auth_config
 
     - name: Assert health and auth config reach Trellis with or without a bearer
@@ -219,7 +201,6 @@
     - name: Confirm /api/groves without a bearer goes to Canopy and is refused
       ansible.builtin.uri:
         url: "{{ origin }}/api/groves"
-        follow_redirects: none
         status_code: 401
 
     - name: Fetch /api/groves with a bearer
@@ -227,9 +208,6 @@
         url: "{{ origin }}/api/groves"
         headers:
           Authorization: Bearer x
-        follow_redirects: none
-        status_code: 200
-        return_content: yes
       register: _groves_bearer
 
     - name: Assert a bearer request reaches Trellis with its Authorization header
@@ -242,9 +220,6 @@
     - name: Fetch the Fence device activation page at the public origin
       ansible.builtin.uri:
         url: "{{ origin }}/activate"
-        follow_redirects: none
-        status_code: 200
-        return_content: yes
       register: _activate
 
     - name: Assert the activation page is Fence's form
@@ -255,7 +230,6 @@
     - name: Submit a bogus user code to device verification
       ansible.builtin.uri:
         url: "{{ origin }}/oauth2/device_verification?user_code=bogus"
-        follow_redirects: none
         status_code: 303
       register: _verification
 
@@ -267,9 +241,6 @@
     - name: Fetch the activation error page
       ansible.builtin.uri:
         url: "{{ origin }}/activate?error"
-        follow_redirects: none
-        status_code: 200
-        return_content: yes
       register: _activate_error
 
     - name: Assert the activation error page is Fence's form
@@ -280,9 +251,6 @@
     - name: Fetch the device approved page
       ansible.builtin.uri:
         url: "{{ origin }}/activate/approved"
-        follow_redirects: none
-        status_code: 200
-        return_content: yes
       register: _approved
 
     - name: Assert the device approved page is Fence's
@@ -297,9 +265,6 @@
         body_format: form-urlencoded
         body:
           client_id: trowel-cli
-        follow_redirects: none
-        status_code: 200
-        return_content: yes
       register: _device_auth
 
     - name: Assert the device authorization advertises the public activation page
@@ -319,9 +284,7 @@
           grant_type: urn:ietf:params:oauth:grant-type:device_code
           device_code: bogus
           client_id: trowel-cli
-        follow_redirects: none
         status_code: 400
-        return_content: yes
       register: _token
 
     - name: Assert the token endpoint rejected the bogus code as invalid_grant

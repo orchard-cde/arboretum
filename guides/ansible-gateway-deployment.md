@@ -54,9 +54,8 @@ ansible-playbook templates/ansible/collections/ansible_collections/orchard/cde/p
   -e orchard_public_origin=http://your-orchard-host
 ```
 
-`orchard_public_origin` is required for any browser not on the host itself: the
-default `http://localhost` makes Fence redirect a remote browser to its own
-machine and reject Canopy's callback.
+`orchard_public_origin` is required for any browser not on the host itself; see
+the collection README's Quick start for why.
 
 The playbook will:
 1. Create the gateway directory (`/opt/orchard/gateway`)

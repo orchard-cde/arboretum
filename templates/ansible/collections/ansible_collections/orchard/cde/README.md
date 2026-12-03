@@ -57,7 +57,8 @@ machine and reject Canopy's callback.
 | `orchard_user` | `orchard` | System user for Orchard processes |
 | `orchard_home` | `/opt/orchard` | Installation directory |
 | `proxy_backends` | see below | List of `{name, path, upstream}` locations fronted by the proxy, with optional `strip_prefix` (drop the matched prefix before forwarding), `forwarded_prefix` (sent as `X-Forwarded-Prefix`) and `bearer_upstream` (upstream for requests carrying an `Authorization: Bearer` header) |
-| `proxy_ui_upstream` | `127.0.0.1:{{ canopy_port }}` | Upstream for `/` when `proxy_serve_ui` is true; point at the Canopy node on multi-host |
+| `proxy_trellis_upstream` / `proxy_canopy_upstream` / `proxy_fence_upstream` | `127.0.0.1:<port>` | Where the proxy reaches each service; every default route follows them, so a multi-host inventory overrides these three |
+| `proxy_ui_upstream` | `{{ proxy_canopy_upstream }}` | Upstream for `/` when `proxy_serve_ui` is true |
 | `proxy_tls_cert` / `proxy_tls_key` | `""` | Optional TLS cert/key paths for the proxy |
 | `orchard_group` | `orchard` (Linux) / login user's primary gid (macOS) | Group owning Orchard files |
 | `orchard_java_bin` | `""` → `java_home -v 25`, then `$JAVA_HOME` (macOS) | Java binary for Fence, Gateway, and jar-mode Trellis on macOS |
@@ -122,17 +123,18 @@ location sends `Host $http_host` so Fence and Canopy see the public host:
 | `/auth/` | Fence | OIDC issuer; the `/auth` prefix is stripped before forwarding |
 | `/` | `proxy_ui_upstream` | Canopy UI, only when `proxy_serve_ui` is true |
 
-Overriding `proxy_backends` replaces the whole list, not individual entries:
-carry all seven defaults into the override. After deploying, the role fetches
+The default routes reference `proxy_trellis_upstream`, `proxy_canopy_upstream`
+and `proxy_fence_upstream`; override those rather than `proxy_backends`, which
+replaces the whole list. After deploying, the role fetches
 `<fence_issuer>/.well-known/openid-configuration` through the proxy and asserts
 the issuer matches. `site.yml` runs trellis, fence, proxy, canopy, gateway in
 that order because Canopy fetches the same document at startup.
 
 On single-host deployments the proxy listens on `:80` and every upstream is on
 the same box. On multi-host deployments set `orchard_public_origin` under
-`all: vars:` to the proxy node's public address, override `proxy_backends` and
-`proxy_ui_upstream` for the `proxy` group with the real node addresses, and set
-`canopy_core_base_url` to the Trellis address (see
+`all: vars:` to the proxy node's public address, set the three
+`proxy_*_upstream` variables for the `proxy` group to the real node addresses,
+and set `canopy_core_base_url` to the Trellis address (see
 `inventory/multi-host.yml.example`).
 
 ## Building from source (local testing)
@@ -187,10 +189,10 @@ role and point Trellis at the external endpoint:
 
 By default (`proxy_serve_ui: true`) nginx serves the Canopy UI at `/`, the API
 at `/api/` and Fence at `/auth/` — a single origin suitable for placing behind a
-load balancer. The `/` upstream (`proxy_ui_upstream`) defaults to Canopy on the
-proxy's own host. For a multi-host layout, point `proxy_ui_upstream` at the
-Canopy node rather than setting `proxy_serve_ui=false`: sign-in needs the UI on
-the public origin.
+load balancer. The `/` upstream follows `proxy_canopy_upstream`, Canopy on the
+proxy's own host by default. For a multi-host layout, point it at the Canopy
+node rather than setting `proxy_serve_ui=false`: sign-in needs the UI on the
+public origin.
 
 ### AWS nursery provider
 

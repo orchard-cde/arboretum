@@ -25,37 +25,11 @@ all:
         proxy-node-1:
           ansible_host: 10.0.0.3
           ansible_user: ubuntu
-          # Upstreams default to 127.0.0.1, which only works when proxy shares a
-          # host with the other services. Point them at the real nodes. An override
-          # replaces the whole proxy_backends list, so all seven entries are listed.
-          proxy_ui_upstream: "10.0.0.2:3000"
-          proxy_backends:
-            - name: trellis-health
-              path: "= /api/health"
-              upstream: "10.0.0.1:8080"
-            - name: trellis-auth-config
-              path: "= /api/auth/config"
-              upstream: "10.0.0.1:8080"
-            - name: api
-              path: /api/
-              upstream: "10.0.0.2:3000"
-              bearer_upstream: "10.0.0.1:8080"
-            - name: canopy-session
-              path: "= /auth/session"
-              upstream: "10.0.0.2:3000"
-            - name: fence-device-verification
-              path: "= /oauth2/device_verification"
-              upstream: "10.0.0.4:7779"
-              forwarded_prefix: /auth
-            - name: fence-activate
-              path: /activate
-              upstream: "10.0.0.4:7779"
-              forwarded_prefix: /auth
-            - name: fence
-              path: /auth/
-              upstream: "10.0.0.4:7779"
-              strip_prefix: true
-              forwarded_prefix: /auth
+          # Upstreams default to 127.0.0.1, which only works when the proxy shares
+          # a host with the other services. Every route follows these three.
+          proxy_trellis_upstream: "10.0.0.1:8080"
+          proxy_canopy_upstream: "10.0.0.2:3000"
+          proxy_fence_upstream: "10.0.0.4:7779"
     orchard:
       children:
         trellis: {}
