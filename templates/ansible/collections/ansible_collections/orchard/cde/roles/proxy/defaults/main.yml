@@ -27,12 +27,12 @@ proxy_backends:
   - name: canopy-session
     path: "= /auth/session"
     upstream: "{{ proxy_canopy_upstream }}"
-  - name: fence-device-verification # Fence hardcodes this root path (orchard #346)
+  - name: fence-device-verification # Fence hardcodes this root path
     path: "= /oauth2/device_verification"
     upstream: "{{ proxy_fence_upstream }}"
     forwarded_prefix: /auth
   # Device-flow pages. Fence advertises and redirects to /activate without the
-  # /auth prefix (orchard #346), so the public origin serves it directly.
+  # /auth prefix, so the public origin serves it directly.
   - name: fence-activate
     path: /activate
     upstream: "{{ proxy_fence_upstream }}"

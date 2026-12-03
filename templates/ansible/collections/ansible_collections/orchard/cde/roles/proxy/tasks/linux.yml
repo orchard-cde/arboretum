@@ -37,7 +37,7 @@
   ansible.builtin.meta: flush_handlers
 
 - name: Verify the Fence issuer is reachable through the proxy
-  # The check #27 asked for; a 404 here means the /auth prefix is being forwarded again.
+  # A 404 here means the /auth prefix is being forwarded again.
   ansible.builtin.uri:
     url: "{{ fence_issuer }}/.well-known/openid-configuration"
     return_content: yes
