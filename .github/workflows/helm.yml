@@ -1,0 +1,36 @@
+name: Helm
+
+# Renders the Orchard chart and runs its assertion suite. Scoped to its own
+# workflow so the paths filter applies to this job only; ci.yml is unchanged.
+
+on:
+  push:
+    branches: ['**']
+    paths:
+      - 'templates/helm/**'
+      - '.github/workflows/helm.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'templates/helm/**'
+      - '.github/workflows/helm.yml'
+
+concurrency:
+  group: helm-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  chart-tests:
+    name: Helm render and assertions
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Install Helm
+        uses: azure/setup-helm@v4
+        with:
+          version: v4.3.2
+      - name: Run chart tests
+        run: sh templates/helm/orchard/tests/run-all.sh
