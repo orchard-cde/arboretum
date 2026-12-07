@@ -82,14 +82,29 @@ inb ns-fieldRef "$(blk "$ns" "fieldRef:" 1)" "fieldPath: metadata.namespace"
 notin ns "$ns" "value:"
 
 r=$(doc "$tmp/gen.yaml" Role orchard-fence-signing-key)
-rules=$(blk "$r" "rules:" 1)
-inb role-group "$rules" '- apiGroups: [""]'
-inb role-resources "$rules" 'resources: ["secrets"]'
-inb role-verbs "$rules" 'verbs: ["get", "create"]'
+# Two rules (ruling R16): create on secrets with no resourceNames (Kubernetes cannot
+# name-scope create), and get on the signing Secret only. Comment lines are ignored.
+rules=$(blk "$r" "rules:" 1 | grep -v '^ *#' || true)
+n=$(count "$rules" '^ *- apiGroups:')
+if [ "$n" = 2 ]; then echo "ok   role has two rules"; else echo "FAIL role rules $n, want 2"; fail=1; fi
 n=$(count "$rules" "verbs:")
-if [ "$n" = 1 ]; then echo "ok   role has one rule"; else echo "FAIL role verbs lines $n"; fail=1; fi
-for v in delete update patch list watch '*'; do notin role "$rules" "$v"; done
-notin role "$rules" resourceNames
+if [ "$n" = 2 ]; then echo "ok   role has two verbs lines"; else echo "FAIL role verbs lines $n, want 2"; fail=1; fi
+cr=""; gr=""; i=1
+while [ "$i" -le "$n" ]; do
+  rb=$(blk "$rules" '- apiGroups: [""]' "$i")
+  case "$(val "$rb" verbs)" in
+    '["create"]') cr=$rb ;;
+    '["get"]') gr=$rb ;;
+  esac
+  i=$((i + 1))
+done
+if [ -n "$cr" ]; then echo "ok   create rule found"; else echo "FAIL no rule with verbs [\"create\"] only"; fail=1; fi
+if [ -n "$gr" ]; then echo "ok   get rule found"; else echo "FAIL no rule with verbs [\"get\"] only"; fail=1; fi
+inb create-rule-resources "$cr" 'resources: ["secrets"]'
+notin create-rule "$cr" resourceNames
+inb get-rule-resources "$gr" 'resources: ["secrets"]'
+inb get-rule-resourceNames "$gr" 'resourceNames: ["orchard-fence-signing-key"]'
+for v in delete update patch list watch '*'; do notin role "$rules" "\"$v\""; done
 
 rb=$(doc "$tmp/gen.yaml" RoleBinding orchard-fence-signing-key)
 inb rb-roleRef "$(blk "$rb" "roleRef:" 1)" "kind: Role"

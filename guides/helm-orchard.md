@@ -43,19 +43,21 @@ Secret below.
 
 The chart never creates or reads these. Create the target namespace with your usual
 tooling, then one Secret per service, named in `trellis.existingSecret`,
-`fence.existingSecret` and `gateway.existingSecret`. Each Secret is injected whole as
-environment variables, so its keys are the variable names. Use env files so values stay
-out of the process list and shell history; write them with `umask 077` and delete them
-afterwards.
+`fence.existingSecret` and `gateway.existingSecret`. No Secret is loaded whole into the
+environment: each env key below is mapped by name (`secretKeyRef`) to the env var of the
+same name, and file keys are only mounted. Every listed key must exist in its Secret, or
+the pod does not start; other keys in the Secret are ignored. Use env files so values
+stay out of the process list and shell history; write them with `umask 077` and delete
+them afterwards.
 
-| Secret | Key | Notes |
-|---|---|---|
-| Trellis | `SPRING_DATASOURCE_PASSWORD` | the `orchard` role's password |
-| Fence | `FENCE_CLIENT_SECRET` | |
-| Fence | `FENCE_GATEWAY_CLIENT_SECRET` | must equal Gateway's `GATEWAY_OAUTH2_CLIENT_SECRET` |
-| Fence | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | may be empty |
-| Gateway | `GATEWAY_OAUTH2_CLIENT_SECRET` | must equal Fence's `FENCE_GATEWAY_CLIENT_SECRET` |
-| Gateway | `gateway-host-key` | file key, not an env var; mounted read-only as the SSH host key |
+| Secret | Key | Use | Notes |
+|---|---|---|---|
+| Trellis | `SPRING_DATASOURCE_PASSWORD` | env var | the `orchard` role's password |
+| Fence | `FENCE_CLIENT_SECRET` | env var | |
+| Fence | `FENCE_GATEWAY_CLIENT_SECRET` | env var | must equal Gateway's `GATEWAY_OAUTH2_CLIENT_SECRET` |
+| Fence | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | env vars | keys required; values may be empty |
+| Gateway | `GATEWAY_OAUTH2_CLIENT_SECRET` | env var | must equal Fence's `FENCE_GATEWAY_CLIENT_SECRET` |
+| Gateway | `gateway-host-key` | file | mounted read-only as the SSH host key; never in the environment |
 
 ```bash
 umask 077
@@ -97,9 +99,10 @@ more than one Fence replica.
 **Generate it.** With `fence.signingKey.existingSecret` empty, a `pre-install` and
 `pre-upgrade` hook Job runs an image you supply, `fence.signingKey.generator.image`
 (`repository` and `tag` required; no default), using a hook-created ServiceAccount, Role
-and RoleBinding. The Role grants `get` and `create` on Secrets in the release namespace
-and is not name-scoped, because Kubernetes cannot scope `create` by name. The Secret is
-named `<release>-fence-signing-key`. The generator contract:
+and RoleBinding. The Secret is named `<release>-fence-signing-key`. The Role, in the
+release namespace, has two rules: `create` on Secrets, not name-scoped because Kubernetes
+cannot scope `create` by name; and `get` on that one Secret only (`resourceNames`). It
+grants no `list`, `watch`, `update`, `patch` or `delete`. The generator contract:
 
 - It reads `SIGNING_KEY_SECRET_NAME` (the Secret name) and `POD_NAMESPACE` (the
   namespace) from its environment.

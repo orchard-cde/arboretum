@@ -38,11 +38,16 @@ metadata:
     "helm.sh/hook": pre-install,pre-upgrade
     "helm.sh/hook-weight": "-5"
     "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+{{- /* create cannot be scoped by resource name in Kubernetes, so that rule names no
+Secret; get is limited to the signing Secret. No list, watch, update, patch or delete. */}}
 rules:
-  # create cannot be scoped by resource name in Kubernetes, so the rule is not name-scoped.
   - apiGroups: [""]
     resources: ["secrets"]
-    verbs: ["get", "create"]
+    verbs: ["create"]
+  - apiGroups: [""]
+    resources: ["secrets"]
+    resourceNames: [{{ $name | quote }}]
+    verbs: ["get"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding

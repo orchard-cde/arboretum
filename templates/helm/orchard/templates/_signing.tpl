@@ -11,8 +11,9 @@ exists. Run with the Job's ServiceAccount token and the env vars SIGNING_KEY_SEC
   2. Otherwise create the Secret in POD_NAMESPACE with key "signing-key.jwk" holding a
      JWK Set ({"keys":[...]}) that includes a private signing key, then exit 0.
 Fence loads the file with JWKSet.load, so a bare JWK is wrong; it cannot write onto its
-read-only Secret mount, so the Secret must exist before the pod starts. The Role grants
-only get and create on Secrets in the release namespace.
+read-only Secret mount, so the Secret must exist before the pod starts. The Role, in the
+release namespace, grants create on Secrets (Kubernetes cannot name-scope create) and get
+on this one Secret only (resourceNames); nothing else.
 */}}
 {{- define "orchard.signingKeySecret" -}}
 {{- if .Values.fence.signingKey.existingSecret -}}

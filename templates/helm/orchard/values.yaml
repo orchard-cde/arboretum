@@ -26,7 +26,7 @@ fence:
     tag: ""          # required
   replicas: 1
   port: 7779
-  existingSecret: "" # required
+  existingSecret: "" # required; keys: FENCE_CLIENT_SECRET, FENCE_GATEWAY_CLIENT_SECRET, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET
   clientId: orchard-ui
   standaloneProfile: false
   signingKey:
@@ -45,7 +45,7 @@ gateway:
   replicas: 1
   port: 2222
   adminPort: 8081
-  existingSecret: "" # required
+  existingSecret: "" # required; keys: GATEWAY_OAUTH2_CLIENT_SECRET, gateway-host-key (file)
   oauth2ClientId: orchard-gateway
   service:
     type: ClusterIP

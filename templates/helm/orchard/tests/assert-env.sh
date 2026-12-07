@@ -91,6 +91,14 @@ absent gateway "$g" SERVER_FORWARDHEADERSSTRATEGY
 fs=$(cm_data "$tmp/standalone.yaml" orchard-fence)
 check fence-standalone "$fs" SPRING_PROFILES_ACTIVE standalone
 
+# The deprecated forwarded-header property must not appear anywhere in the output, in
+# env-var or property form (any case), not only in ConfigMap data.
+for r in default standalone; do
+  if grep -niE 'FORWARDHEADERSSTRATEGY|forward-headers-strategy' "$tmp/$r.yaml"; then
+    echo "FAIL $r output has a deprecated forward-headers-strategy key"; fail=1
+  else echo "ok   $r output has no deprecated forward-headers-strategy key"; fi
+done
+
 # Negative control: the extractor must find nothing for a ConfigMap that does not exist.
 n=$(cm_data "$tmp/default.yaml" orchard-nonexistent)
 if [ -z "$n" ]; then echo "ok   extractor negative control"; else echo "FAIL extractor matched a nonexistent ConfigMap"; fail=1; fi
@@ -134,6 +142,12 @@ probe() { # probe <label> <doc> <readinessProbe|livenessProbe> <httpGet|tcpSocke
   inb "$1 $3 $4" "$hb" "port: $5"
   if [ -n "${6:-}" ]; then inb "$1 $3 path" "$hb" "path: $6"; fi
 }
+skr() { # skr <label> <doc> <KEY> <secret>: env KEY comes from secretKeyRef <secret>/<KEY>
+  eb=$(blk "$2" "- name: $3" 1)
+  sk=$(blk "$eb" "secretKeyRef:" 1)
+  inb "$1 $3 secretKeyRef" "$sk" "name: $4"
+  inb "$1 $3 secretKeyRef" "$sk" "key: $3"
+}
 pin() { # pin <label> <doc> <block-start> <nth> <exact line in block>
   inb "$1" "$(blk "$2" "$3" "$4")" "$5"
 }
@@ -155,8 +169,12 @@ for svc in trellis canopy fence gateway; do
   inb "$svc image" "$(blk "$d" "- name: $svc" 1)" "image: \"registry.example.com/orchard/$svc:example\""
   inb "$svc tmp mount" "$(blk "$d" "- name: tmp" 1)" "mountPath: /tmp"
   inb "$svc tmp volume" "$(blk "$d" "- name: tmp" 2)" "emptyDir: {}"
-  inb "$svc envFrom configmap" "$(blk "$d" "envFrom:" 1)" "name: orchard-$svc"
+  ef=$(blk "$d" "envFrom:" 1)
+  inb "$svc envFrom configmap" "$ef" "name: orchard-$svc"
+  # Ruling R17: no Deployment loads a whole Secret into its environment.
+  lacks "$svc envFrom" "$ef" "secretRef"
 done
+if grep -n 'secretRef:' "$tmp/default.yaml"; then echo "FAIL output has an envFrom secretRef"; fail=1; else echo "ok   no envFrom secretRef in output"; fi
 
 # replicas follows the value
 r=$(render --set trellis.replicas=3 | dep_doc /dev/stdin orchard-trellis)
@@ -169,7 +187,7 @@ done
 
 t=$(dep_doc "$tmp/default.yaml" orchard-trellis)
 for p in readinessProbe livenessProbe; do probe trellis "$t" $p httpGet 8080 /actuator/health; done
-inb "trellis envFrom secret" "$(blk "$t" "envFrom:" 1)" "name: orchard-trellis-secrets"
+skr trellis "$t" SPRING_DATASOURCE_PASSWORD orchard-trellis-secrets
 
 k=$(dep_doc "$tmp/default.yaml" orchard-canopy)
 for p in readinessProbe livenessProbe; do
@@ -184,7 +202,9 @@ lacks canopy "$k" "orchard-gateway-secrets"
 
 f=$(dep_doc "$tmp/default.yaml" orchard-fence)
 for p in readinessProbe livenessProbe; do probe fence "$f" $p httpGet 7779 /actuator/health; done
-inb "fence envFrom secret" "$(blk "$f" "envFrom:" 1)" "name: orchard-fence-secrets"
+for key in FENCE_CLIENT_SECRET FENCE_GATEWAY_CLIENT_SECRET GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET; do
+  skr fence "$f" "$key" orchard-fence-secrets
+done
 fenv=$(val "$(blk "$f" "- name: FENCE_SIGNING_KEY_PATH" 1)" value)
 if [ "$fenv" = /opt/orchard/fence/signing-key.jwk ]; then echo "ok   fence FENCE_SIGNING_KEY_PATH $fenv"; else echo "FAIL FENCE_SIGNING_KEY_PATH '$fenv'"; fail=1; fi
 fm=$(blk "$f" "- name: signing-key" 1)
@@ -198,7 +218,7 @@ inb "fence signing-key items" "$(blk "$fv" "items:" 1)" "path: $(basename "$fenv
 
 g=$(dep_doc "$tmp/default.yaml" orchard-gateway)
 for p in readinessProbe livenessProbe; do probe gateway "$g" $p httpGet 8081 /actuator/health; done
-inb "gateway envFrom secret" "$(blk "$g" "envFrom:" 1)" "name: orchard-gateway-secrets"
+skr gateway "$g" GATEWAY_OAUTH2_CLIENT_SECRET orchard-gateway-secrets
 inb "gateway ssh port" "$(blk "$g" "- name: ssh" 1)" "containerPort: 2222"
 inb "gateway http port" "$(blk "$g" "- name: http" 1)" "containerPort: 8081"
 genv=$(val "$(blk "$g" "- name: GATEWAY_HOST_KEY_PATH" 1)" value)
