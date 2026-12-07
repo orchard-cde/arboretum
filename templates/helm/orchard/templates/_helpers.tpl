@@ -37,16 +37,22 @@ app.kubernetes.io/component: {{ .component }}
 {{- printf "http://%s:%v" (include "orchard.svcName" (dict "ctx" . "component" "fence")) .Values.fence.port -}}
 {{- end -}}
 
-{{/* Fails the render when a required value is unset. */}}
+{{/*
+Fails the render when a required value is unset or malformed. Reads use dig so a
+null service or ingress map yields the required-value message, not a nil-pointer
+error. Keep the required list in sync with `paths` in tests/negative.sh.
+*/}}
 {{- define "orchard.validate" -}}
 {{- range $svc := list "trellis" "canopy" "fence" "gateway" -}}
-{{- $v := index $.Values $svc -}}
-{{- $_ := required (printf "%s.image.repository is required" $svc) $v.image.repository -}}
-{{- $_ := required (printf "%s.image.tag is required" $svc) $v.image.tag -}}
+{{- $_ := required (printf "%s.image.repository is required" $svc) (dig "image" "repository" "" (default dict (index $.Values $svc))) -}}
+{{- $_ := required (printf "%s.image.tag is required" $svc) (dig "image" "tag" "" (default dict (index $.Values $svc))) -}}
 {{- end -}}
-{{- $_ := required "trellis.database.url is required" (dig "database" "url" "" .Values.trellis) -}}
-{{- $_ := required "ingress.host is required" .Values.ingress.host -}}
-{{- $_ := required "trellis.existingSecret is required" .Values.trellis.existingSecret -}}
-{{- $_ := required "fence.existingSecret is required" .Values.fence.existingSecret -}}
-{{- $_ := required "gateway.existingSecret is required" .Values.gateway.existingSecret -}}
+{{- $url := required "trellis.database.url is required" (dig "database" "url" "" (default dict .Values.trellis)) -}}
+{{- if not (hasPrefix "jdbc:postgresql://" $url) -}}
+{{- fail (printf "trellis.database.url must start with jdbc:postgresql:// (got scheme %q)" (regexFind "^[^:/]*" $url)) -}}
+{{- end -}}
+{{- $_ := required "ingress.host is required" (dig "host" "" (default dict .Values.ingress)) -}}
+{{- $_ := required "trellis.existingSecret is required" (dig "existingSecret" "" (default dict .Values.trellis)) -}}
+{{- $_ := required "fence.existingSecret is required" (dig "existingSecret" "" (default dict .Values.fence)) -}}
+{{- $_ := required "gateway.existingSecret is required" (dig "existingSecret" "" (default dict .Values.gateway)) -}}
 {{- end -}}

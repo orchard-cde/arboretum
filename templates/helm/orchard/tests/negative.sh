@@ -9,6 +9,8 @@ chart=$(dirname "$here")
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/orchard-neg.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 
+# Keep in sync with the required-value list in templates/_helpers.tpl
+# (define "orchard.validate"); the two lists must match.
 paths="
 trellis.image.repository trellis.image.tag
 canopy.image.repository canopy.image.tag
@@ -46,6 +48,25 @@ for p in $paths; do
     echo "$p: FAILED AS EXPECTED"
   fi
 done
+
+# Override cases: layer an override file over the example values; the render
+# must fail with the expected message. Args: name, expected message, override.
+override() {
+  printf '%s\n' "$3" > "$tmp/override.yaml"
+  if helm template orchard "$chart" -f "$chart/values.example.yaml" -f "$tmp/override.yaml" >/dev/null 2>"$tmp/err"; then
+    echo "$1: SUCCEEDED (expected failure)"; fail=1
+  elif ! grep -qF "$2" "$tmp/err"; then
+    echo "$1: failed for the WRONG reason: $(cat "$tmp/err")"; fail=1
+  else
+    echo "$1: FAILED AS EXPECTED"
+  fi
+}
+
+override "database.url bad scheme" "must start with jdbc:postgresql://" "trellis: {database: {url: 'postgresql://db/orchard'}}"
+for svc in trellis canopy fence gateway; do
+  override "$svc: null" "$svc.image.repository is required" "$svc: null"
+done
+override "ingress: null" "ingress.host is required" "ingress: null"
 
 if helm template orchard "$chart" >/dev/null 2>&1; then
   echo "defaults: SUCCEEDED (expected failure)"; fail=1
