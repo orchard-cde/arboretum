@@ -106,11 +106,36 @@ dep_doc() {
     /^  name: / && name == "" { name = $2 }
     END { flush() }' "$1"
 }
-has() { # has <label> <doc> <fixed-string>
-  if printf '%s\n' "$2" | grep -qF -- "$3"; then echo "ok   $1 has '$3'"; else echo "FAIL $1 missing '$3'"; fail=1; fi
-}
 lacks() { # lacks <label> <doc> <fixed-string>
   if printf '%s\n' "$2" | grep -qF -- "$3"; then echo "FAIL $1 has '$3'"; fail=1; else echo "ok   $1 lacks '$3'"; fi
+}
+
+# blk <doc> <trimmed-start-line> <n>: the n-th line whose trimmed text equals the
+# start line, plus every following line indented deeper than it. Empty if absent.
+blk() {
+  printf '%s\n' "$1" | awk -v start="$2" -v nth="$3" '
+    function ind(l) { match(l, /^ */); return RLENGTH }
+    { t = $0; sub(/^ +/, "", t) }
+    on && ind($0) > base { print; next }
+    on { exit }
+    t == start && ++seen == nth { on = 1; base = ind($0); print }'
+}
+inb() { # inb <label> <block> <fixed-string>: block must be non-empty and contain this exact (indent-trimmed) line
+  if [ -z "$2" ]; then echo "FAIL $1: block empty, wanted '$3'"; fail=1
+  elif printf '%s\n' "$2" | awk -v w="$3" '{ t = $0; sub(/^ +/, "", t) } t == w { f = 1 } END { exit !f }'; then echo "ok   $1 '$3'"
+  else echo "FAIL $1 missing '$3'"; fail=1; fi
+}
+val() { # val <block> <key>: value of "key: value" (first match)
+  printf '%s\n' "$1" | awk -v k="$2:" '{ t = $0; sub(/^ +/, "", t) } index(t, k " ") == 1 { sub(/^[^ ]+ /, "", t); print t; exit }'
+}
+probe() { # probe <label> <doc> <readinessProbe|livenessProbe> <httpGet|tcpSocket> <port> [path]
+  pb=$(blk "$2" "$3:" 1)
+  hb=$(blk "$pb" "$4:" 1)
+  inb "$1 $3 $4" "$hb" "port: $5"
+  if [ -n "${6:-}" ]; then inb "$1 $3 path" "$hb" "path: $6"; fi
+}
+pin() { # pin <label> <doc> <block-start> <nth> <exact line in block>
+  inb "$1" "$(blk "$2" "$3" "$4")" "$5"
 }
 
 ndep=$(grep -c '^kind: Deployment$' "$tmp/default.yaml" || true)
@@ -120,19 +145,22 @@ for svc in trellis canopy fence gateway; do
   d=$(dep_doc "$tmp/default.yaml" "orchard-$svc")
   cnt=$(printf '%s\n' "$d" | grep -c '^kind: Deployment$' || true)
   if [ "$cnt" = 1 ]; then echo "ok   $svc one Deployment"; else echo "FAIL $svc Deployment count $cnt"; fail=1; fi
-  has "$svc" "$d" "replicas: 1"
-  has "$svc" "$d" "runAsNonRoot: true"
-  has "$svc" "$d" "allowPrivilegeEscalation: false"
-  has "$svc" "$d" "readOnlyRootFilesystem: true"
-  has "$svc" "$d" "- ALL"
-  has "$svc" "$d" "image: \"registry.example.com/orchard/$svc:example\""
-  has "$svc" "$d" "mountPath: /tmp"
-  has "$svc" "$d" "name: orchard-$svc"
+  if printf '%s\n' "$d" | grep -qx '  replicas: 1'; then echo "ok   $svc replicas 1"; else echo "FAIL $svc replicas line"; fail=1; fi
+  # pod-level securityContext is the first, the container's the second.
+  inb "$svc pod securityContext" "$(blk "$d" "securityContext:" 1)" "runAsNonRoot: true"
+  csc=$(blk "$d" "securityContext:" 2)
+  inb "$svc container securityContext" "$csc" "allowPrivilegeEscalation: false"
+  inb "$svc container securityContext" "$csc" "readOnlyRootFilesystem: true"
+  inb "$svc capabilities.drop" "$(blk "$csc" "drop:" 1)" "- ALL"
+  inb "$svc image" "$(blk "$d" "- name: $svc" 1)" "image: \"registry.example.com/orchard/$svc:example\""
+  inb "$svc tmp mount" "$(blk "$d" "- name: tmp" 1)" "mountPath: /tmp"
+  inb "$svc tmp volume" "$(blk "$d" "- name: tmp" 2)" "emptyDir: {}"
+  inb "$svc envFrom configmap" "$(blk "$d" "envFrom:" 1)" "name: orchard-$svc"
 done
 
 # replicas follows the value
 r=$(render --set trellis.replicas=3 | dep_doc /dev/stdin orchard-trellis)
-has trellis-replicas "$r" "replicas: 3"
+if printf '%s\n' "$r" | grep -qx '  replicas: 3'; then echo "ok   trellis replicas 3"; else echo "FAIL trellis replicas value"; fail=1; fi
 
 # No host-level access anywhere in the output.
 for w in hostNetwork hostPath hostPort hostPID hostIPC; do
@@ -140,14 +168,14 @@ for w in hostNetwork hostPath hostPort hostPID hostIPC; do
 done
 
 t=$(dep_doc "$tmp/default.yaml" orchard-trellis)
-has trellis "$t" "path: /actuator/health"
-has trellis "$t" "port: 8080"
-has trellis "$t" "name: orchard-trellis-secrets"
+for p in readinessProbe livenessProbe; do probe trellis "$t" $p httpGet 8080 /actuator/health; done
+inb "trellis envFrom secret" "$(blk "$t" "envFrom:" 1)" "name: orchard-trellis-secrets"
 
 k=$(dep_doc "$tmp/default.yaml" orchard-canopy)
-has canopy "$k" "tcpSocket:"
-has canopy "$k" "port: 3000"
-lacks canopy "$k" "httpGet"
+for p in readinessProbe livenessProbe; do
+  probe canopy "$k" $p tcpSocket 3000
+  if [ -n "$(blk "$(blk "$k" "$p:" 1)" "httpGet:" 1)" ]; then echo "FAIL canopy $p uses httpGet"; fail=1; fi
+done
 lacks canopy "$k" "secretRef"
 lacks canopy "$k" "secretName"
 lacks canopy "$k" "orchard-trellis-secrets"
@@ -155,27 +183,40 @@ lacks canopy "$k" "orchard-fence-secrets"
 lacks canopy "$k" "orchard-gateway-secrets"
 
 f=$(dep_doc "$tmp/default.yaml" orchard-fence)
-has fence "$f" "path: /actuator/health"
-has fence "$f" "port: 7779"
-has fence "$f" "name: orchard-fence-secrets"
-has fence "$f" "FENCE_SIGNING_KEY_PATH"
-has fence "$f" "secretName: orchard-fence-signing-key"
-has fence "$f" "readOnly: true"
+for p in readinessProbe livenessProbe; do probe fence "$f" $p httpGet 7779 /actuator/health; done
+inb "fence envFrom secret" "$(blk "$f" "envFrom:" 1)" "name: orchard-fence-secrets"
+fenv=$(val "$(blk "$f" "- name: FENCE_SIGNING_KEY_PATH" 1)" value)
+if [ "$fenv" = /opt/orchard/fence/signing-key.jwk ]; then echo "ok   fence FENCE_SIGNING_KEY_PATH $fenv"; else echo "FAIL FENCE_SIGNING_KEY_PATH '$fenv'"; fail=1; fi
+fm=$(blk "$f" "- name: signing-key" 1)
+inb "fence signing-key mount" "$fm" "mountPath: /opt/orchard/fence"
+inb "fence signing-key mount" "$fm" "readOnly: true"
+if [ "$(val "$fm" mountPath)" = "$(dirname "$fenv")" ]; then echo "ok   fence mountPath is dirname of env path"; else echo "FAIL fence mountPath != dirname(env)"; fail=1; fi
+fv=$(blk "$f" "- name: signing-key" 2)
+inb "fence signing-key volume" "$fv" "secretName: orchard-fence-signing-key"
+inb "fence signing-key items" "$(blk "$fv" "items:" 1)" "- key: signing-key.jwk"
+inb "fence signing-key items" "$(blk "$fv" "items:" 1)" "path: $(basename "$fenv")"
 
 g=$(dep_doc "$tmp/default.yaml" orchard-gateway)
-has gateway "$g" "path: /actuator/health"
-has gateway "$g" "port: 8081"
-has gateway "$g" "containerPort: 2222"
-has gateway "$g" "name: ssh"
-has gateway "$g" "name: orchard-gateway-secrets"
-has gateway "$g" "GATEWAY_HOST_KEY_PATH"
-has gateway "$g" "readOnly: true"
+for p in readinessProbe livenessProbe; do probe gateway "$g" $p httpGet 8081 /actuator/health; done
+inb "gateway envFrom secret" "$(blk "$g" "envFrom:" 1)" "name: orchard-gateway-secrets"
+inb "gateway ssh port" "$(blk "$g" "- name: ssh" 1)" "containerPort: 2222"
+inb "gateway http port" "$(blk "$g" "- name: http" 1)" "containerPort: 8081"
+genv=$(val "$(blk "$g" "- name: GATEWAY_HOST_KEY_PATH" 1)" value)
+if [ "$genv" = /opt/orchard/gateway/gateway-host-key ]; then echo "ok   gateway GATEWAY_HOST_KEY_PATH $genv"; else echo "FAIL GATEWAY_HOST_KEY_PATH '$genv'"; fail=1; fi
+gm=$(blk "$g" "- name: host-key" 1)
+inb "gateway host-key mount" "$gm" "mountPath: /opt/orchard/gateway"
+inb "gateway host-key mount" "$gm" "readOnly: true"
+if [ "$(val "$gm" mountPath)" = "$(dirname "$genv")" ]; then echo "ok   gateway mountPath is dirname of env path"; else echo "FAIL gateway mountPath != dirname(env)"; fail=1; fi
+gv=$(blk "$g" "- name: host-key" 2)
+inb "gateway host-key volume" "$gv" "secretName: orchard-gateway-secrets"
+inb "gateway host-key items" "$(blk "$gv" "items:" 1)" "- key: gateway-host-key"
+inb "gateway host-key items" "$(blk "$gv" "items:" 1)" "path: $(basename "$genv")"
 lacks gateway "$g" "internal"
 lacks gateway "$g" "INTERNAL_SSH"
 
 # Signing-key secret name: existing wins.
 fe=$(render --set fence.signingKey.existingSecret=my-jwk | dep_doc /dev/stdin orchard-fence)
-has fence-existing-key "$fe" "secretName: my-jwk"
+inb fence-existing-key "$(blk "$fe" "- name: signing-key" 2)" "secretName: my-jwk"
 
 # Negative control: the extractor must find nothing for a nonexistent Deployment.
 n=$(dep_doc "$tmp/default.yaml" orchard-nonexistent)
