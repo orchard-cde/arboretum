@@ -100,6 +100,19 @@ inb rb-subject "$sub" "name: $sa"
 sad=$(doc "$tmp/gen.yaml" ServiceAccount "$sa")
 if [ -n "$sad" ]; then echo "ok   ServiceAccount $sa exists"; else echo "FAIL ServiceAccount '$sa' not rendered"; fail=1; fi
 
+# Hook ordering: RBAC (weight -5) must exist before the Job (weight 0) runs.
+inb job-hook-weight "$ann" '"helm.sh/hook-weight": "0"'
+for pair in "ServiceAccount:$sa" "Role:orchard-fence-signing-key" "RoleBinding:orchard-fence-signing-key"; do
+  hk=${pair%%:*}; hn=${pair#*:}
+  hd=$(doc "$tmp/gen.yaml" "$hk" "$hn")
+  ha=$(blk "$hd" "annotations:" 1)
+  inb "$hk hook" "$ha" '"helm.sh/hook": pre-install,pre-upgrade'
+  inb "$hk hook-weight" "$ha" '"helm.sh/hook-weight": "-5"'
+done
+inb rb-subject-namespace "$sub" "namespace: default"
+render --namespace team-a > "$tmp/ns.yaml"
+inb rb-subject-namespace-follows "$(blk "$(doc "$tmp/ns.yaml" RoleBinding orchard-fence-signing-key)" "subjects:" 1)" "namespace: team-a"
+
 # The Secret itself is never rendered by a template.
 n=$(count "$(cat "$tmp/gen.yaml")" "^kind: Secret\$")
 if [ "$n" = 0 ]; then echo "ok   no Secret rendered"; else echo "FAIL $n Secret rendered"; fail=1; fi
