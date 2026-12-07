@@ -1,7 +1,7 @@
 #!/bin/sh
 # Runs every chart test script in order and reports each result. Does not stop at
 # the first failure; exits with the number of failed scripts (capped at 255).
-# Tooling: helm plus POSIX sh (ruling R7).
+# Tooling: helm plus POSIX sh; no YAML parser.
 # Usage: sh templates/helm/orchard/tests/run-all.sh   (no arguments)
 set -u
 

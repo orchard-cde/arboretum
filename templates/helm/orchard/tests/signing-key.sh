@@ -1,6 +1,6 @@
 #!/bin/sh
 # Asserts the Fence signing-key generator objects (hook Job, ServiceAccount, Role,
-# RoleBinding). Tooling: no YAML parser; helm plus awk/grep (ruling R7).
+# RoleBinding). Tooling: no YAML parser; helm plus awk/grep.
 # Usage: sh templates/helm/orchard/tests/signing-key.sh   (no arguments)
 # The generator image is owner-supplied and is not checked here: only the chart's
 # side of the contract is asserted (see templates/_signing.tpl).
@@ -82,7 +82,7 @@ inb ns-fieldRef "$(blk "$ns" "fieldRef:" 1)" "fieldPath: metadata.namespace"
 notin ns "$ns" "value:"
 
 r=$(doc "$tmp/gen.yaml" Role orchard-fence-signing-key)
-# Two rules (ruling R16): create on secrets with no resourceNames (Kubernetes cannot
+# Two rules: create on secrets with no resourceNames (Kubernetes cannot
 # name-scope create), and get on the signing Secret only. Comment lines are ignored.
 rules=$(blk "$r" "rules:" 1 | grep -v '^ *#' || true)
 n=$(count "$rules" '^ *- apiGroups:')

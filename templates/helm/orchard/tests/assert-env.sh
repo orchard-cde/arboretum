@@ -3,7 +3,7 @@
 # Tooling: no YAML parser; helm plus awk/grep.
 # Usage: sh templates/helm/orchard/tests/assert-env.sh   (no arguments)
 #
-# Task 0 findings (forwarded-header strategy):
+# Forwarded-header strategy evidence (from the Spring Boot jars and native binaries):
 #   - Trellis ships as a native binary; its strings contain both forwarded-header
 #     property names and a 4.2.0 marker (evidence for Spring Boot 4.2.0, not proof).
 #   - Canopy ships as a native binary with Spring classes and one forwarded-header
@@ -171,7 +171,7 @@ for svc in trellis canopy fence gateway; do
   inb "$svc tmp volume" "$(blk "$d" "- name: tmp" 2)" "emptyDir: {}"
   ef=$(blk "$d" "envFrom:" 1)
   inb "$svc envFrom configmap" "$ef" "name: orchard-$svc"
-  # Ruling R17: no Deployment loads a whole Secret into its environment.
+  # No Deployment loads a whole Secret into its environment.
   lacks "$svc envFrom" "$ef" "secretRef"
 done
 if grep -n 'secretRef:' "$tmp/default.yaml"; then echo "FAIL output has an envFrom secretRef"; fail=1; else echo "ok   no envFrom secretRef in output"; fi

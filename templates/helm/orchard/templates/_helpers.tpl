@@ -7,7 +7,6 @@
 {{- end -}}
 {{- end -}}
 
-{{/* Common labels. */}}
 {{- define "orchard.labels" -}}
 app.kubernetes.io/name: {{ .Chart.Name }}
 app.kubernetes.io/instance: {{ .Release.Name }}
