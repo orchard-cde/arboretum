@@ -95,4 +95,90 @@ check fence-standalone "$fs" SPRING_PROFILES_ACTIVE standalone
 n=$(cm_data "$tmp/default.yaml" orchard-nonexistent)
 if [ -z "$n" ]; then echo "ok   extractor negative control"; else echo "FAIL extractor matched a nonexistent ConfigMap"; fail=1; fi
 
+# ---- Deployments ----------------------------------------------------------
+# dep_doc <rendered-file> <name>: prints the Deployment document with that name.
+dep_doc() {
+  awk -v want="$2" '
+    function flush() { if (kind == "Deployment" && name == want) printf "%s", buf; buf = ""; kind = ""; name = "" }
+    /^---/ { flush(); next }
+    { buf = buf $0 "\n" }
+    /^kind: / { kind = $2 }
+    /^  name: / && name == "" { name = $2 }
+    END { flush() }' "$1"
+}
+has() { # has <label> <doc> <fixed-string>
+  if printf '%s\n' "$2" | grep -qF -- "$3"; then echo "ok   $1 has '$3'"; else echo "FAIL $1 missing '$3'"; fail=1; fi
+}
+lacks() { # lacks <label> <doc> <fixed-string>
+  if printf '%s\n' "$2" | grep -qF -- "$3"; then echo "FAIL $1 has '$3'"; fail=1; else echo "ok   $1 lacks '$3'"; fi
+}
+
+ndep=$(grep -c '^kind: Deployment$' "$tmp/default.yaml" || true)
+if [ "$ndep" = 4 ]; then echo "ok   4 Deployments"; else echo "FAIL Deployments: want 4 got $ndep"; fail=1; fi
+
+for svc in trellis canopy fence gateway; do
+  d=$(dep_doc "$tmp/default.yaml" "orchard-$svc")
+  cnt=$(printf '%s\n' "$d" | grep -c '^kind: Deployment$' || true)
+  if [ "$cnt" = 1 ]; then echo "ok   $svc one Deployment"; else echo "FAIL $svc Deployment count $cnt"; fail=1; fi
+  has "$svc" "$d" "replicas: 1"
+  has "$svc" "$d" "runAsNonRoot: true"
+  has "$svc" "$d" "allowPrivilegeEscalation: false"
+  has "$svc" "$d" "readOnlyRootFilesystem: true"
+  has "$svc" "$d" "- ALL"
+  has "$svc" "$d" "image: \"registry.example.com/orchard/$svc:example\""
+  has "$svc" "$d" "mountPath: /tmp"
+  has "$svc" "$d" "name: orchard-$svc"
+done
+
+# replicas follows the value
+r=$(render --set trellis.replicas=3 | dep_doc /dev/stdin orchard-trellis)
+has trellis-replicas "$r" "replicas: 3"
+
+# No host-level access anywhere in the output.
+for w in hostNetwork hostPath hostPort hostPID hostIPC; do
+  if grep -q "$w" "$tmp/default.yaml"; then echo "FAIL output contains $w"; fail=1; else echo "ok   no $w"; fi
+done
+
+t=$(dep_doc "$tmp/default.yaml" orchard-trellis)
+has trellis "$t" "path: /actuator/health"
+has trellis "$t" "port: 8080"
+has trellis "$t" "name: orchard-trellis-secrets"
+
+k=$(dep_doc "$tmp/default.yaml" orchard-canopy)
+has canopy "$k" "tcpSocket:"
+has canopy "$k" "port: 3000"
+lacks canopy "$k" "httpGet"
+lacks canopy "$k" "secretRef"
+lacks canopy "$k" "secretName"
+lacks canopy "$k" "orchard-trellis-secrets"
+lacks canopy "$k" "orchard-fence-secrets"
+lacks canopy "$k" "orchard-gateway-secrets"
+
+f=$(dep_doc "$tmp/default.yaml" orchard-fence)
+has fence "$f" "path: /actuator/health"
+has fence "$f" "port: 7779"
+has fence "$f" "name: orchard-fence-secrets"
+has fence "$f" "FENCE_SIGNING_KEY_PATH"
+has fence "$f" "secretName: orchard-fence-signing-key"
+has fence "$f" "readOnly: true"
+
+g=$(dep_doc "$tmp/default.yaml" orchard-gateway)
+has gateway "$g" "path: /actuator/health"
+has gateway "$g" "port: 8081"
+has gateway "$g" "containerPort: 2222"
+has gateway "$g" "name: ssh"
+has gateway "$g" "name: orchard-gateway-secrets"
+has gateway "$g" "GATEWAY_HOST_KEY_PATH"
+has gateway "$g" "readOnly: true"
+lacks gateway "$g" "internal"
+lacks gateway "$g" "INTERNAL_SSH"
+
+# Signing-key secret name: existing wins.
+fe=$(render --set fence.signingKey.existingSecret=my-jwk | dep_doc /dev/stdin orchard-fence)
+has fence-existing-key "$fe" "secretName: my-jwk"
+
+# Negative control: the extractor must find nothing for a nonexistent Deployment.
+n=$(dep_doc "$tmp/default.yaml" orchard-nonexistent)
+if [ -z "$n" ]; then echo "ok   deployment extractor negative control"; else echo "FAIL deployment extractor matched nonexistent"; fail=1; fi
+
 exit "$fail"

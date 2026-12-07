@@ -1,0 +1,66 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "orchard.svcName" (dict "ctx" . "component" "gateway") }}
+  labels:
+    {{- include "orchard.labels" . | nindent 4 }}
+    app.kubernetes.io/component: gateway
+spec:
+  replicas: {{ .Values.gateway.replicas }}
+  selector:
+    matchLabels:
+      {{- include "orchard.selectorLabels" (dict "ctx" . "component" "gateway") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "orchard.selectorLabels" (dict "ctx" . "component" "gateway") | nindent 8 }}
+    spec:
+      securityContext:
+        runAsNonRoot: true
+      containers:
+        - name: gateway
+          image: {{ printf "%s:%s" .Values.gateway.image.repository .Values.gateway.image.tag | quote }}
+          envFrom:
+            - configMapRef:
+                name: {{ include "orchard.svcName" (dict "ctx" . "component" "gateway") }}
+            - secretRef:
+                name: {{ .Values.gateway.existingSecret }}
+          env:
+            - name: GATEWAY_HOST_KEY_PATH
+              value: /opt/orchard/gateway/gateway-host-key
+          ports:
+            - name: http
+              containerPort: {{ .Values.gateway.adminPort }}
+            - name: ssh
+              containerPort: {{ .Values.gateway.port }}
+          readinessProbe:
+            httpGet:
+              path: /actuator/health
+              port: {{ .Values.gateway.adminPort }}
+          livenessProbe:
+            httpGet:
+              path: /actuator/health
+              port: {{ .Values.gateway.adminPort }}
+            initialDelaySeconds: 30
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: host-key
+              mountPath: /opt/orchard/gateway
+              readOnly: true
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        - name: host-key
+          secret:
+            secretName: {{ .Values.gateway.existingSecret }}
+            defaultMode: 0444
+            items:
+              - key: gateway-host-key
+                path: gateway-host-key
