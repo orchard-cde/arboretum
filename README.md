@@ -27,7 +27,7 @@ Choose the template that matches where you want to run Orchard:
 |---|---|---|
 | **Ansible** | You manage infrastructure with Ansible playbooks — Linux hosts, or your own Mac. | ✅ Available — [macOS guide](guides/ansible-macos-local.md), [gateway guide](guides/ansible-gateway-deployment.md). |
 | **OpenTofu** | Stand up Orchard as infrastructure-as-code on AWS (ALB + single instance + RDS). | ✅ Available — [guide](guides/opentofu-aws-single-host.md). |
-| **Helm / Kubernetes** | You already run a cluster. | 🌱 Next. |
+| **Helm / Kubernetes** | You already run a cluster. | ✅ Available (render-verified; no published images) — [guide](guides/helm-orchard.md). |
 | **Shell bootstrap** | A fresh single VM, no orchestrator. | 🌱 Planned. |
 
 Orchard and these templates are early-stage. Known problems are tracked in
@@ -46,7 +46,7 @@ arboretum/
 ├── templates/
 │   ├── ansible/         # Ansible playbooks
 │   ├── opentofu/        # AWS single-host
-│   ├── helm/            # Kubernetes / Helm chart (planned, not yet present)
+│   ├── helm/            # Kubernetes / Helm chart
 │   └── bootstrap/       # shell scripts for a fresh single VM (planned, not yet present)
 └── guides/              # one guide per template
 ```
