@@ -1,0 +1,51 @@
+# Defaults. No secrets, no real hosts. Empty-string values are REQUIRED inputs:
+# rendering fails until they are set (see templates/validate.yaml).
+# Image repositories and tags have no defaults by design.
+
+trellis:
+  image:
+    repository: ""   # required
+    tag: ""          # required
+  replicas: 1
+  port: 8080
+  existingSecret: "" # required; keys: SPRING_DATASOURCE_PASSWORD
+  database:
+    url: ""          # required; JDBC URL
+    username: orchard
+
+canopy:
+  image:
+    repository: ""   # required
+    tag: ""          # required
+  replicas: 1
+  port: 3000
+
+fence:
+  image:
+    repository: ""   # required
+    tag: ""          # required
+  replicas: 1
+  port: 7779
+  existingSecret: "" # required
+  clientId: orchard-ui
+  standaloneProfile: false
+  signingKey:
+    existingSecret: ""
+
+gateway:
+  image:
+    repository: ""   # required
+    tag: ""          # required
+  replicas: 1
+  port: 2222
+  adminPort: 8081
+  existingSecret: "" # required
+  oauth2ClientId: orchard-gateway
+  service:
+    type: ClusterIP
+
+ingress:
+  host: ""           # required
+  className: ""
+  tls:
+    secretName: ""   # TLS block rendered only when set
