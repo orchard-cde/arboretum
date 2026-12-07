@@ -17,6 +17,11 @@ fence:
     repository: registry.example.com/orchard/fence
     tag: example
   existingSecret: orchard-fence-secrets
+  signingKey:
+    generator:
+      image:
+        repository: registry.example.com/orchard/key-generator
+        tag: example
 
 gateway:
   image:

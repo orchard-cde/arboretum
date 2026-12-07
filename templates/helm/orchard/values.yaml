@@ -31,6 +31,12 @@ fence:
   standaloneProfile: false
   signingKey:
     existingSecret: ""
+    # Owner-supplied image that creates the signing Secret (contract in
+    # templates/_signing.tpl). Required only when existingSecret is empty; no default.
+    generator:
+      image:
+        repository: ""
+        tag: ""
 
 gateway:
   image:

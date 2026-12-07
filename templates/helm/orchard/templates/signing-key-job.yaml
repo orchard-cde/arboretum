@@ -1,0 +1,105 @@
+{{- /*
+Generates the Fence signing Secret with an owner-supplied generator image, only when
+fence.signingKey.existingSecret is empty. The generator contract is documented in
+_signing.tpl; nothing in this chart can verify the image. The Secret is created by the
+generator at run time, never by a template, so Helm does not own it and it survives
+upgrades and uninstall.
+All four objects are pre-install/pre-upgrade hooks so the ServiceAccount and Role exist
+before the Job runs (lower weight first).
+*/ -}}
+{{- if not .Values.fence.signingKey.existingSecret }}
+{{- $gen := dig "signingKey" "generator" "image" dict (default dict .Values.fence) -}}
+{{- $repo := required "fence.signingKey.generator.image.repository is required when fence.signingKey.existingSecret is empty" (dig "repository" "" $gen) -}}
+{{- $tag := required "fence.signingKey.generator.image.tag is required when fence.signingKey.existingSecret is empty" (dig "tag" "" $gen) -}}
+{{- if gt (int .Values.fence.replicas) 1 -}}
+{{- fail "fence.replicas must be 1 while the signing key is generated; set fence.signingKey.existingSecret to run more replicas" -}}
+{{- end -}}
+{{- $name := include "orchard.signingKeySecret" . }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "orchard.labels" . | nindent 4 }}
+    app.kubernetes.io/component: fence-signing-key
+  annotations:
+    "helm.sh/hook": pre-install,pre-upgrade
+    "helm.sh/hook-weight": "-5"
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "orchard.labels" . | nindent 4 }}
+    app.kubernetes.io/component: fence-signing-key
+  annotations:
+    "helm.sh/hook": pre-install,pre-upgrade
+    "helm.sh/hook-weight": "-5"
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+rules:
+  # create cannot be scoped by resource name in Kubernetes, so the rule is not name-scoped.
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["get", "create"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "orchard.labels" . | nindent 4 }}
+    app.kubernetes.io/component: fence-signing-key
+  annotations:
+    "helm.sh/hook": pre-install,pre-upgrade
+    "helm.sh/hook-weight": "-5"
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $name }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $name }}
+    namespace: {{ .Release.Namespace }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "orchard.labels" . | nindent 4 }}
+    app.kubernetes.io/component: fence-signing-key
+  annotations:
+    "helm.sh/hook": pre-install,pre-upgrade
+    "helm.sh/hook-weight": "0"
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 2
+  template:
+    metadata:
+      labels:
+        {{- include "orchard.selectorLabels" (dict "ctx" . "component" "fence-signing-key") | nindent 8 }}
+    spec:
+      restartPolicy: Never
+      serviceAccountName: {{ $name }}
+      securityContext:
+        runAsNonRoot: true
+      containers:
+        - name: generator
+          image: {{ printf "%s:%s" $repo $tag | quote }}
+          env:
+            - name: SIGNING_KEY_SECRET_NAME
+              value: {{ $name | quote }}
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+{{- end }}
