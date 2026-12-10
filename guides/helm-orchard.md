@@ -16,7 +16,7 @@ cluster with the chart at [`templates/helm/orchard/`](../templates/helm/orchard/
 
 ## Prerequisites
 
-- Helm 3.
+- Helm 4 (tested with v4.3.2). Helm 3 is untested.
 - `kubectl`, with a kubeconfig for the target cluster.
 - A Kubernetes 1.35 cluster (the chart's `kubeVersion` floor) and an ingress
   controller. The chart renders an `Ingress`; it does not install a controller.
@@ -55,7 +55,7 @@ them afterwards.
 | Trellis | `SPRING_DATASOURCE_PASSWORD` | env var | the `orchard` role's password |
 | Fence | `FENCE_CLIENT_SECRET` | env var | |
 | Fence | `FENCE_GATEWAY_CLIENT_SECRET` | env var | must equal Gateway's `GATEWAY_OAUTH2_CLIENT_SECRET` |
-| Fence | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | env vars | keys required; values may be empty |
+| Fence | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | env vars | keys optional; values may be empty |
 | Gateway | `GATEWAY_OAUTH2_CLIENT_SECRET` | env var | must equal Fence's `FENCE_GATEWAY_CLIENT_SECRET` |
 | Gateway | `gateway-host-key` | file | mounted read-only as the SSH host key; never in the environment |
 
@@ -81,10 +81,10 @@ The Gateway host key format is whatever the Gateway image expects; the `ssh-keyg
 line is an example, not a verified match. If the two client secrets differ, Gateway
 cannot authenticate to Fence.
 
-Fence's Google login is optional: set `fence.standaloneProfile: true` to run Fence with
-the `standalone` Spring profile (`SPRING_PROFILES_ACTIVE=standalone`). The chart cannot
-read the Google credentials inside the Secret, so it does not infer the profile; leave
-it `false` when you supply real Google credentials.
+Fence's Google login is optional. `fence.standaloneProfile` defaults to `true`, which
+runs Fence with the `standalone` Spring profile (`SPRING_PROFILES_ACTIVE=standalone`).
+The chart cannot read the Google credentials inside the Secret, so it does not infer the
+profile; set it `false` when you supply real Google credentials.
 
 ## Fence signing key
 
@@ -102,7 +102,13 @@ more than one Fence replica.
 and RoleBinding. The Secret is named `<release>-fence-signing-key`. The Role, in the
 release namespace, has two rules: `create` on Secrets, not name-scoped because Kubernetes
 cannot scope `create` by name; and `get` on that one Secret only (`resourceNames`). It
-grants no `list`, `watch`, `update`, `patch` or `delete`. The generator contract:
+grants no `list`, `watch`, `update`, `patch` or `delete`.
+
+Because `create` cannot be name-scoped, the generator image could create any Secret in
+the release namespace while the hook runs, not only the signing Secret. Whether that
+extends to Secret types with side effects, such as a ServiceAccount token Secret, is
+unverified on Kubernetes 1.35. This is within the trust boundary above: you supply and
+trust the image. The generator contract:
 
 - It reads `SIGNING_KEY_SECRET_NAME` (the Secret name) and `POD_NAMESPACE` (the
   namespace) from its environment.
@@ -140,7 +146,7 @@ every value. These keys are required; the render fails without them:
 Optional keys and their defaults: `*.replicas` (1), `trellis.port` (8080),
 `canopy.port` (3000), `fence.port` (7779), `gateway.port` (2222, SSH),
 `gateway.adminPort` (8081), `fence.clientId` (`orchard-ui`), `gateway.oauth2ClientId`
-(`orchard-gateway`), `fence.standaloneProfile` (`false`), `gateway.service.type`
+(`orchard-gateway`), `fence.standaloneProfile` (`true`), `gateway.service.type`
 (`ClusterIP`), `ingress.className` (empty), `ingress.tls.secretName` (empty).
 
 ```yaml
@@ -239,6 +245,16 @@ by `gateway.service.type`.
   `SERVER_REQUEST_HEADER_FORWARDED_STRATEGY=FRAMEWORK` so that `X-Forwarded-*` from the
   Ingress is honoured. That the services respect it at runtime is unchecked; the check is
   deferred until after a test deployment.
+- **Forwarded-header trust.** `FRAMEWORK` trusts `X-Forwarded-*` from any client that can
+  reach a pod, not only the Ingress. The Ingress must be the only path to the services;
+  a client that reaches a pod directly can set those headers itself.
+- **Canopy forwarded-header property.** The evidence for Canopy (a native binary) found
+  one forwarded-header property name in its strings but did not record which one. So it
+  is unverified whether `SERVER_REQUEST_HEADER_FORWARDED_STRATEGY` binds on Canopy, or
+  whether Canopy only knows the deprecated `server.forward-headers-strategy`.
+- **Gateway internal SSH key.** The Ansible role sets `GATEWAY_INTERNAL_SSH_KEY_PATH`;
+  the chart does not. Whether Gateway needs it at startup is unverified. The chart test
+  asserting it is absent is deliberate, pending a test deployment.
 - **Fence issuer.** `FENCE_ISSUER` is `<scheme>://<ingress.host>/auth`, while Gateway's
   `GATEWAY_FENCE_ISSUER_URI` is Fence's in-cluster Service URL (`http://...`). If Gateway
   validates the token `iss` claim against its issuer URI, the two differ. Not yet
