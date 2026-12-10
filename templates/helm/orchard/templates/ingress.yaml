@@ -1,0 +1,48 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "orchard.fullname" . }}
+  labels:
+    {{- include "orchard.labels" . | nindent 4 }}
+spec:
+  {{- with .Values.ingress.className }}
+  ingressClassName: {{ . }}
+  {{- end }}
+  {{- with .Values.ingress.tls.secretName }}
+  tls:
+    - hosts:
+        - {{ $.Values.ingress.host | quote }}
+      secretName: {{ . }}
+  {{- end }}
+  rules:
+    - host: {{ .Values.ingress.host | quote }}
+      http:
+        paths:
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "orchard.svcName" (dict "ctx" . "component" "trellis") }}
+                port:
+                  number: {{ .Values.trellis.port }}
+          - path: /auth/session
+            pathType: Exact
+            backend:
+              service:
+                name: {{ include "orchard.svcName" (dict "ctx" . "component" "canopy") }}
+                port:
+                  number: {{ .Values.canopy.port }}
+          - path: /auth
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "orchard.svcName" (dict "ctx" . "component" "fence") }}
+                port:
+                  number: {{ .Values.fence.port }}
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "orchard.svcName" (dict "ctx" . "component" "canopy") }}
+                port:
+                  number: {{ .Values.canopy.port }}

@@ -1,0 +1,57 @@
+{{/* Resource name prefix: <release>-orchard unless the release name already contains the chart name. */}}
+{{- define "orchard.fullname" -}}
+{{- if contains .Chart.Name .Release.Name -}}
+{{- .Release.Name | trunc 63 | trimSuffix "-" -}}
+{{- else -}}
+{{- printf "%s-%s" .Release.Name .Chart.Name | trunc 63 | trimSuffix "-" -}}
+{{- end -}}
+{{- end -}}
+
+{{- define "orchard.labels" -}}
+app.kubernetes.io/name: {{ .Chart.Name }}
+app.kubernetes.io/instance: {{ .Release.Name }}
+app.kubernetes.io/managed-by: {{ .Release.Service }}
+helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version | replace "+" "_" }}
+{{- end -}}
+
+{{/* Selector labels; call with (dict "ctx" . "component" "trellis"). */}}
+{{- define "orchard.selectorLabels" -}}
+app.kubernetes.io/name: {{ .ctx.Chart.Name }}
+app.kubernetes.io/instance: {{ .ctx.Release.Name }}
+app.kubernetes.io/component: {{ .component }}
+{{- end -}}
+
+{{/* In-cluster Service name for a component; call with (dict "ctx" . "component" "trellis"). */}}
+{{- define "orchard.svcName" -}}
+{{- printf "%s-%s" (include "orchard.fullname" .ctx) .component | trunc 63 | trimSuffix "-" -}}
+{{- end -}}
+
+{{/* In-cluster Trellis URL. */}}
+{{- define "orchard.trellisUrl" -}}
+{{- printf "http://%s:%v" (include "orchard.svcName" (dict "ctx" . "component" "trellis")) .Values.trellis.port -}}
+{{- end -}}
+
+{{/* In-cluster Fence URL. */}}
+{{- define "orchard.fenceUrl" -}}
+{{- printf "http://%s:%v" (include "orchard.svcName" (dict "ctx" . "component" "fence")) .Values.fence.port -}}
+{{- end -}}
+
+{{/*
+Fails the render when a required value is unset or malformed. Reads use dig so a
+null service or ingress map yields the required-value message, not a nil-pointer
+error. Keep the required list in sync with `paths` in tests/negative.sh.
+*/}}
+{{- define "orchard.validate" -}}
+{{- range $svc := list "trellis" "canopy" "fence" "gateway" -}}
+{{- $_ := required (printf "%s.image.repository is required" $svc) (dig "image" "repository" "" (default dict (index $.Values $svc))) -}}
+{{- $_ := required (printf "%s.image.tag is required" $svc) (dig "image" "tag" "" (default dict (index $.Values $svc))) -}}
+{{- end -}}
+{{- $url := required "trellis.database.url is required" (dig "database" "url" "" (default dict .Values.trellis)) -}}
+{{- if not (hasPrefix "jdbc:postgresql://" $url) -}}
+{{- fail (printf "trellis.database.url must start with jdbc:postgresql:// (got scheme %q)" (regexFind "^[^:/]*" $url)) -}}
+{{- end -}}
+{{- $_ := required "ingress.host is required" (dig "host" "" (default dict .Values.ingress)) -}}
+{{- $_ := required "trellis.existingSecret is required" (dig "existingSecret" "" (default dict .Values.trellis)) -}}
+{{- $_ := required "fence.existingSecret is required" (dig "existingSecret" "" (default dict .Values.fence)) -}}
+{{- $_ := required "gateway.existingSecret is required" (dig "existingSecret" "" (default dict .Values.gateway)) -}}
+{{- end -}}

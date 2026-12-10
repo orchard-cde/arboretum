@@ -1,0 +1,58 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "orchard.svcName" (dict "ctx" . "component" "trellis") }}
+  labels:
+    {{- include "orchard.labels" . | nindent 4 }}
+    app.kubernetes.io/component: trellis
+spec:
+  replicas: {{ .Values.trellis.replicas }}
+  selector:
+    matchLabels:
+      {{- include "orchard.selectorLabels" (dict "ctx" . "component" "trellis") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "orchard.selectorLabels" (dict "ctx" . "component" "trellis") | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: trellis
+          image: {{ printf "%s:%s" .Values.trellis.image.repository .Values.trellis.image.tag | quote }}
+          envFrom:
+            - configMapRef:
+                name: {{ include "orchard.svcName" (dict "ctx" . "component" "trellis") }}
+          env:
+            - name: SPRING_DATASOURCE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.trellis.existingSecret }}
+                  key: SPRING_DATASOURCE_PASSWORD
+          ports:
+            - name: http
+              containerPort: {{ .Values.trellis.port }}
+          readinessProbe:
+            httpGet:
+              path: /actuator/health
+              port: {{ .Values.trellis.port }}
+          livenessProbe:
+            httpGet:
+              path: /actuator/health
+              port: {{ .Values.trellis.port }}
+            initialDelaySeconds: 30
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}

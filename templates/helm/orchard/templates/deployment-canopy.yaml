@@ -1,0 +1,50 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "orchard.svcName" (dict "ctx" . "component" "canopy") }}
+  labels:
+    {{- include "orchard.labels" . | nindent 4 }}
+    app.kubernetes.io/component: canopy
+spec:
+  replicas: {{ .Values.canopy.replicas }}
+  selector:
+    matchLabels:
+      {{- include "orchard.selectorLabels" (dict "ctx" . "component" "canopy") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "orchard.selectorLabels" (dict "ctx" . "component" "canopy") | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: canopy
+          image: {{ printf "%s:%s" .Values.canopy.image.repository .Values.canopy.image.tag | quote }}
+          envFrom:
+            - configMapRef:
+                name: {{ include "orchard.svcName" (dict "ctx" . "component" "canopy") }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.canopy.port }}
+          readinessProbe:
+            tcpSocket:
+              port: {{ .Values.canopy.port }}
+          livenessProbe:
+            tcpSocket:
+              port: {{ .Values.canopy.port }}
+            initialDelaySeconds: 15
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}

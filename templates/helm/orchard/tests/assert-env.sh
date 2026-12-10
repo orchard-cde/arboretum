@@ -1,0 +1,258 @@
+#!/bin/sh
+# Asserts the per-service ConfigMaps rendered from values.example.yaml.
+# Tooling: no YAML parser; helm plus awk/grep.
+# Usage: sh templates/helm/orchard/tests/assert-env.sh   (no arguments)
+#
+# Forwarded-header strategy evidence (from the Spring Boot jars and native binaries):
+#   - Trellis ships as a native binary; its strings contain both forwarded-header
+#     property names and a 4.2.0 marker (evidence for Spring Boot 4.2.0, not proof).
+#   - Canopy ships as a native binary with Spring classes and one forwarded-header
+#     property name.
+#   - Fence and Gateway are Spring Boot 4.2.0 (from their jars).
+#   So all four get SERVER_REQUEST_HEADER_FORWARDED_STRATEGY=FRAMEWORK; the
+#   deprecated SERVER_FORWARDHEADERSSTRATEGY must not appear.
+set -eu
+
+here=$(cd "$(dirname "$0")" && pwd)
+chart=$(dirname "$here")
+fail=0
+
+render() { helm template orchard "$chart" -f "$chart/values.example.yaml" "$@"; }
+
+# cm_data <rendered-file> <configmap-name>: prints "KEY=VALUE" lines of its data.
+cm_data() {
+  awk -v want="$2" '
+    /^---/ { indoc = 0; indata = 0; next }
+    /^kind: ConfigMap$/ { iscm = 1 }
+    /^  name: / && !indoc { if ($2 == want) indoc = 1 }
+    /^data:/ { if (indoc) indata = 1; next }
+    /^[^ ]/ { indata = 0 }
+    indata && /^  [A-Za-z0-9_]+:/ {
+      k = $0; sub(/^  /, "", k); sub(/:.*/, "", k)
+      v = $0; sub(/^  [A-Za-z0-9_]+: ?/, "", v)
+      gsub(/^"|"$/, "", v)
+      print k "=" v
+    }' "$1"
+}
+
+check() { # check <label> <data> <key> <expected>
+  got=$(printf '%s\n' "$2" | awk -F= -v k="$3" '$1 == k { sub(/^[^=]*=/, ""); print; exit }')
+  if [ "$got" = "$4" ]; then echo "ok   $1 $3"; else echo "FAIL $1 $3: want '$4' got '$got'"; fail=1; fi
+}
+nonempty() {
+  got=$(printf '%s\n' "$2" | awk -F= -v k="$3" '$1 == k { sub(/^[^=]*=/, ""); print; exit }')
+  if [ -n "$got" ]; then echo "ok   $1 $3 non-empty"; else echo "FAIL $1 $3 empty or absent"; fail=1; fi
+}
+absent() {
+  if printf '%s\n' "$2" | awk -F= -v k="$3" '$1 == k { f = 1 } END { exit !f }'; then
+    echo "FAIL $1 $3 present"; fail=1
+  else echo "ok   $1 $3 absent"; fi
+}
+
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/orchard-env.XXXXXX")
+trap 'rm -rf "$tmp"' EXIT
+render > "$tmp/default.yaml"
+render --set fence.standaloneProfile=true > "$tmp/standalone.yaml"
+render --set fence.standaloneProfile=false > "$tmp/google.yaml"
+
+dburl=$(awk '/^  database:/ { d = 1; next } d && /^    url:/ { print $2; exit }' "$chart/values.example.yaml")
+fwd=SERVER_REQUEST_HEADER_FORWARDED_STRATEGY
+
+t=$(cm_data "$tmp/default.yaml" orchard-trellis)
+check trellis "$t" SERVER_PORT 8080
+check trellis "$t" SPRING_DATASOURCE_URL "$dburl"
+check trellis "$t" SPRING_DATASOURCE_USERNAME orchard
+check trellis "$t" $fwd FRAMEWORK
+
+c=$(cm_data "$tmp/default.yaml" orchard-canopy)
+check canopy "$c" SERVER_PORT 3000
+check canopy "$c" ORCHARD_CORE_BASE_URL http://orchard-trellis:8080
+check canopy "$c" $fwd FRAMEWORK
+
+f=$(cm_data "$tmp/default.yaml" orchard-fence)
+check fence "$f" FENCE_PORT 7779
+check fence "$f" FENCE_ISSUER https://orchard.example.internal/auth
+check fence "$f" FENCE_REDIRECT_URI https://orchard.example.internal/callback
+nonempty fence "$f" FENCE_CLIENT_ID
+check fence "$f" $fwd FRAMEWORK
+# Standalone is the default (no Google login).
+check fence "$f" SPRING_PROFILES_ACTIVE standalone
+
+g=$(cm_data "$tmp/default.yaml" orchard-gateway)
+check gateway "$g" SERVER_PORT 8081
+check gateway "$g" GATEWAY_SSH_PORT 2222
+check gateway "$g" GATEWAY_TRELLIS_BASE_URL http://orchard-trellis:8080
+check gateway "$g" GATEWAY_FENCE_ISSUER_URI http://orchard-fence:7779
+nonempty gateway "$g" GATEWAY_OAUTH2_CLIENT_ID
+check gateway "$g" $fwd FRAMEWORK
+
+fs=$(cm_data "$tmp/standalone.yaml" orchard-fence)
+check fence-standalone "$fs" SPRING_PROFILES_ACTIVE standalone
+fg=$(cm_data "$tmp/google.yaml" orchard-fence)
+absent fence-google "$fg" SPRING_PROFILES_ACTIVE
+
+# The deprecated forwarded-header property must not appear anywhere in the output, in
+# env-var or property form (any case, with or without - or _ between the words, e.g.
+# SERVER_FORWARDHEADERSSTRATEGY, SERVER_FORWARD_HEADERS_STRATEGY,
+# server.forward-headers-strategy), not only in ConfigMap data.
+for r in default standalone google; do
+  if grep -niE 'FORWARD[-_]?HEADERS[-_]?STRATEGY' "$tmp/$r.yaml"; then
+    echo "FAIL $r output has a deprecated forward-headers-strategy key"; fail=1
+  else echo "ok   $r output has no deprecated forward-headers-strategy key"; fi
+done
+
+# Negative control: the extractor must find nothing for a ConfigMap that does not exist.
+n=$(cm_data "$tmp/default.yaml" orchard-nonexistent)
+if [ -z "$n" ]; then echo "ok   extractor negative control"; else echo "FAIL extractor matched a nonexistent ConfigMap"; fail=1; fi
+
+# ---- Deployments ----------------------------------------------------------
+# dep_doc <rendered-file> <name>: prints the Deployment document with that name.
+dep_doc() {
+  awk -v want="$2" '
+    function flush() { if (kind == "Deployment" && name == want) printf "%s", buf; buf = ""; kind = ""; name = "" }
+    /^---/ { flush(); next }
+    { buf = buf $0 "\n" }
+    /^kind: / { kind = $2 }
+    /^  name: / && name == "" { name = $2 }
+    END { flush() }' "$1"
+}
+lacks() { # lacks <label> <doc> <fixed-string>
+  if printf '%s\n' "$2" | grep -qF -- "$3"; then echo "FAIL $1 has '$3'"; fail=1; else echo "ok   $1 lacks '$3'"; fi
+}
+
+# blk <doc> <trimmed-start-line> <n>: the n-th line whose trimmed text equals the
+# start line, plus every following line indented deeper than it. Empty if absent.
+blk() {
+  printf '%s\n' "$1" | awk -v start="$2" -v nth="$3" '
+    function ind(l) { match(l, /^ */); return RLENGTH }
+    { t = $0; sub(/^ +/, "", t) }
+    on && ind($0) > base { print; next }
+    on { exit }
+    t == start && ++seen == nth { on = 1; base = ind($0); print }'
+}
+inb() { # inb <label> <block> <fixed-string>: block must be non-empty and contain this exact (indent-trimmed) line
+  if [ -z "$2" ]; then echo "FAIL $1: block empty, wanted '$3'"; fail=1
+  elif printf '%s\n' "$2" | awk -v w="$3" '{ t = $0; sub(/^ +/, "", t) } t == w { f = 1 } END { exit !f }'; then echo "ok   $1 '$3'"
+  else echo "FAIL $1 missing '$3'"; fail=1; fi
+}
+val() { # val <block> <key>: value of "key: value" (first match)
+  printf '%s\n' "$1" | awk -v k="$2:" '{ t = $0; sub(/^ +/, "", t) } index(t, k " ") == 1 { sub(/^[^ ]+ /, "", t); print t; exit }'
+}
+probe() { # probe <label> <doc> <readinessProbe|livenessProbe> <httpGet|tcpSocket> <port> [path]
+  pb=$(blk "$2" "$3:" 1)
+  hb=$(blk "$pb" "$4:" 1)
+  inb "$1 $3 $4" "$hb" "port: $5"
+  if [ -n "${6:-}" ]; then inb "$1 $3 path" "$hb" "path: $6"; fi
+}
+skr() { # skr <label> <doc> <KEY> <secret>: env KEY comes from secretKeyRef <secret>/<KEY>
+  eb=$(blk "$2" "- name: $3" 1)
+  sk=$(blk "$eb" "secretKeyRef:" 1)
+  inb "$1 $3 secretKeyRef" "$sk" "name: $4"
+  inb "$1 $3 secretKeyRef" "$sk" "key: $3"
+}
+pin() { # pin <label> <doc> <block-start> <nth> <exact line in block>
+  inb "$1" "$(blk "$2" "$3" "$4")" "$5"
+}
+
+ndep=$(grep -c '^kind: Deployment$' "$tmp/default.yaml" || true)
+if [ "$ndep" = 4 ]; then echo "ok   4 Deployments"; else echo "FAIL Deployments: want 4 got $ndep"; fail=1; fi
+
+for svc in trellis canopy fence gateway; do
+  d=$(dep_doc "$tmp/default.yaml" "orchard-$svc")
+  cnt=$(printf '%s\n' "$d" | grep -c '^kind: Deployment$' || true)
+  if [ "$cnt" = 1 ]; then echo "ok   $svc one Deployment"; else echo "FAIL $svc Deployment count $cnt"; fail=1; fi
+  if printf '%s\n' "$d" | grep -qx '  replicas: 1'; then echo "ok   $svc replicas 1"; else echo "FAIL $svc replicas line"; fail=1; fi
+  # pod-level securityContext is the first, the container's the second.
+  psc=$(blk "$d" "securityContext:" 1)
+  inb "$svc pod securityContext" "$psc" "runAsNonRoot: true"
+  inb "$svc pod seccompProfile" "$(blk "$psc" "seccompProfile:" 1)" "type: RuntimeDefault"
+  # Services do not call the Kubernetes API, so no ServiceAccount token is mounted.
+  inb "$svc pod spec" "$(blk "$(blk "$d" "template:" 1)" "spec:" 1)" "automountServiceAccountToken: false"
+  csc=$(blk "$d" "securityContext:" 2)
+  inb "$svc container securityContext" "$csc" "allowPrivilegeEscalation: false"
+  inb "$svc container securityContext" "$csc" "readOnlyRootFilesystem: true"
+  inb "$svc capabilities.drop" "$(blk "$csc" "drop:" 1)" "- ALL"
+  inb "$svc image" "$(blk "$d" "- name: $svc" 1)" "image: \"registry.example.com/orchard/$svc:example\""
+  inb "$svc tmp mount" "$(blk "$d" "- name: tmp" 1)" "mountPath: /tmp"
+  inb "$svc tmp volume" "$(blk "$d" "- name: tmp" 2)" "emptyDir: {}"
+  ef=$(blk "$d" "envFrom:" 1)
+  inb "$svc envFrom configmap" "$ef" "name: orchard-$svc"
+  # No Deployment loads a whole Secret into its environment.
+  lacks "$svc envFrom" "$ef" "secretRef"
+done
+if grep -n 'secretRef:' "$tmp/default.yaml"; then echo "FAIL output has an envFrom secretRef"; fail=1; else echo "ok   no envFrom secretRef in output"; fi
+
+# replicas follows the value
+r=$(render --set trellis.replicas=3 | dep_doc /dev/stdin orchard-trellis)
+if printf '%s\n' "$r" | grep -qx '  replicas: 3'; then echo "ok   trellis replicas 3"; else echo "FAIL trellis replicas value"; fail=1; fi
+
+# No host-level access anywhere in the output.
+for w in hostNetwork hostPath hostPort hostPID hostIPC; do
+  if grep -q "$w" "$tmp/default.yaml"; then echo "FAIL output contains $w"; fail=1; else echo "ok   no $w"; fi
+done
+
+t=$(dep_doc "$tmp/default.yaml" orchard-trellis)
+for p in readinessProbe livenessProbe; do probe trellis "$t" $p httpGet 8080 /actuator/health; done
+skr trellis "$t" SPRING_DATASOURCE_PASSWORD orchard-trellis-secrets
+
+k=$(dep_doc "$tmp/default.yaml" orchard-canopy)
+for p in readinessProbe livenessProbe; do
+  probe canopy "$k" $p tcpSocket 3000
+  if [ -n "$(blk "$(blk "$k" "$p:" 1)" "httpGet:" 1)" ]; then echo "FAIL canopy $p uses httpGet"; fail=1; fi
+done
+lacks canopy "$k" "secretRef"
+lacks canopy "$k" "secretName"
+lacks canopy "$k" "orchard-trellis-secrets"
+lacks canopy "$k" "orchard-fence-secrets"
+lacks canopy "$k" "orchard-gateway-secrets"
+
+f=$(dep_doc "$tmp/default.yaml" orchard-fence)
+for p in readinessProbe livenessProbe; do probe fence "$f" $p httpGet 7779 /actuator/health; done
+for key in FENCE_CLIENT_SECRET FENCE_GATEWAY_CLIENT_SECRET GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET; do
+  skr fence "$f" "$key" orchard-fence-secrets
+done
+# The Google keys may be absent from the Secret: the pod must still start.
+for key in GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET; do
+  inb "fence $key secretKeyRef" "$(blk "$(blk "$f" "- name: $key" 1)" "secretKeyRef:" 1)" "optional: true"
+done
+for key in FENCE_CLIENT_SECRET FENCE_GATEWAY_CLIENT_SECRET; do
+  lacks "fence $key secretKeyRef" "$(blk "$(blk "$f" "- name: $key" 1)" "secretKeyRef:" 1)" "optional:"
+done
+fenv=$(val "$(blk "$f" "- name: FENCE_SIGNING_KEY_PATH" 1)" value)
+if [ "$fenv" = /opt/orchard/fence/signing-key.jwk ]; then echo "ok   fence FENCE_SIGNING_KEY_PATH $fenv"; else echo "FAIL FENCE_SIGNING_KEY_PATH '$fenv'"; fail=1; fi
+fm=$(blk "$f" "- name: signing-key" 1)
+inb "fence signing-key mount" "$fm" "mountPath: /opt/orchard/fence"
+inb "fence signing-key mount" "$fm" "readOnly: true"
+if [ "$(val "$fm" mountPath)" = "$(dirname "$fenv")" ]; then echo "ok   fence mountPath is dirname of env path"; else echo "FAIL fence mountPath != dirname(env)"; fail=1; fi
+fv=$(blk "$f" "- name: signing-key" 2)
+inb "fence signing-key volume" "$fv" "secretName: orchard-fence-signing-key"
+inb "fence signing-key items" "$(blk "$fv" "items:" 1)" "- key: signing-key.jwk"
+inb "fence signing-key items" "$(blk "$fv" "items:" 1)" "path: $(basename "$fenv")"
+
+g=$(dep_doc "$tmp/default.yaml" orchard-gateway)
+for p in readinessProbe livenessProbe; do probe gateway "$g" $p httpGet 8081 /actuator/health; done
+skr gateway "$g" GATEWAY_OAUTH2_CLIENT_SECRET orchard-gateway-secrets
+inb "gateway ssh port" "$(blk "$g" "- name: ssh" 1)" "containerPort: 2222"
+inb "gateway http port" "$(blk "$g" "- name: http" 1)" "containerPort: 8081"
+genv=$(val "$(blk "$g" "- name: GATEWAY_HOST_KEY_PATH" 1)" value)
+if [ "$genv" = /opt/orchard/gateway/gateway-host-key ]; then echo "ok   gateway GATEWAY_HOST_KEY_PATH $genv"; else echo "FAIL GATEWAY_HOST_KEY_PATH '$genv'"; fail=1; fi
+gm=$(blk "$g" "- name: host-key" 1)
+inb "gateway host-key mount" "$gm" "mountPath: /opt/orchard/gateway"
+inb "gateway host-key mount" "$gm" "readOnly: true"
+if [ "$(val "$gm" mountPath)" = "$(dirname "$genv")" ]; then echo "ok   gateway mountPath is dirname of env path"; else echo "FAIL gateway mountPath != dirname(env)"; fail=1; fi
+gv=$(blk "$g" "- name: host-key" 2)
+inb "gateway host-key volume" "$gv" "secretName: orchard-gateway-secrets"
+inb "gateway host-key items" "$(blk "$gv" "items:" 1)" "- key: gateway-host-key"
+inb "gateway host-key items" "$(blk "$gv" "items:" 1)" "path: $(basename "$genv")"
+lacks gateway "$g" "internal"
+lacks gateway "$g" "INTERNAL_SSH"
+
+# Signing-key secret name: existing wins.
+fe=$(render --set fence.signingKey.existingSecret=my-jwk | dep_doc /dev/stdin orchard-fence)
+inb fence-existing-key "$(blk "$fe" "- name: signing-key" 2)" "secretName: my-jwk"
+
+# Negative control: the extractor must find nothing for a nonexistent Deployment.
+n=$(dep_doc "$tmp/default.yaml" orchard-nonexistent)
+if [ -z "$n" ]; then echo "ok   deployment extractor negative control"; else echo "FAIL deployment extractor matched nonexistent"; fail=1; fi
+
+exit "$fail"

@@ -1,0 +1,87 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "orchard.svcName" (dict "ctx" . "component" "fence") }}
+  labels:
+    {{- include "orchard.labels" . | nindent 4 }}
+    app.kubernetes.io/component: fence
+spec:
+  replicas: {{ .Values.fence.replicas }}
+  selector:
+    matchLabels:
+      {{- include "orchard.selectorLabels" (dict "ctx" . "component" "fence") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "orchard.selectorLabels" (dict "ctx" . "component" "fence") | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: fence
+          image: {{ printf "%s:%s" .Values.fence.image.repository .Values.fence.image.tag | quote }}
+          envFrom:
+            - configMapRef:
+                name: {{ include "orchard.svcName" (dict "ctx" . "component" "fence") }}
+          env:
+            - name: FENCE_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.fence.existingSecret }}
+                  key: FENCE_CLIENT_SECRET
+            - name: FENCE_GATEWAY_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.fence.existingSecret }}
+                  key: FENCE_GATEWAY_CLIENT_SECRET
+            - name: GOOGLE_CLIENT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.fence.existingSecret }}
+                  key: GOOGLE_CLIENT_ID
+                  optional: true
+            - name: GOOGLE_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.fence.existingSecret }}
+                  key: GOOGLE_CLIENT_SECRET
+                  optional: true
+            - name: FENCE_SIGNING_KEY_PATH
+              value: /opt/orchard/fence/signing-key.jwk
+          ports:
+            - name: http
+              containerPort: {{ .Values.fence.port }}
+          readinessProbe:
+            httpGet:
+              path: /actuator/health
+              port: {{ .Values.fence.port }}
+          livenessProbe:
+            httpGet:
+              path: /actuator/health
+              port: {{ .Values.fence.port }}
+            initialDelaySeconds: 30
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: signing-key
+              mountPath: /opt/orchard/fence
+              readOnly: true
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        - name: signing-key
+          secret:
+            secretName: {{ include "orchard.signingKeySecret" . }}
+            defaultMode: 0444
+            items:
+              - key: signing-key.jwk
+                path: signing-key.jwk
