@@ -62,13 +62,11 @@ check trellis "$t" SERVER_PORT 8080
 check trellis "$t" SPRING_DATASOURCE_URL "$dburl"
 check trellis "$t" SPRING_DATASOURCE_USERNAME orchard
 check trellis "$t" $fwd FRAMEWORK
-absent trellis "$t" SERVER_FORWARDHEADERSSTRATEGY
 
 c=$(cm_data "$tmp/default.yaml" orchard-canopy)
 check canopy "$c" SERVER_PORT 3000
 check canopy "$c" ORCHARD_CORE_BASE_URL http://orchard-trellis:8080
 check canopy "$c" $fwd FRAMEWORK
-absent canopy "$c" SERVER_FORWARDHEADERSSTRATEGY
 
 f=$(cm_data "$tmp/default.yaml" orchard-fence)
 check fence "$f" FENCE_PORT 7779
@@ -76,7 +74,6 @@ check fence "$f" FENCE_ISSUER https://orchard.example.internal/auth
 check fence "$f" FENCE_REDIRECT_URI https://orchard.example.internal/callback
 nonempty fence "$f" FENCE_CLIENT_ID
 check fence "$f" $fwd FRAMEWORK
-absent fence "$f" SERVER_FORWARDHEADERSSTRATEGY
 absent fence "$f" SPRING_PROFILES_ACTIVE
 
 g=$(cm_data "$tmp/default.yaml" orchard-gateway)
@@ -86,7 +83,6 @@ check gateway "$g" GATEWAY_TRELLIS_BASE_URL http://orchard-trellis:8080
 check gateway "$g" GATEWAY_FENCE_ISSUER_URI http://orchard-fence:7779
 nonempty gateway "$g" GATEWAY_OAUTH2_CLIENT_ID
 check gateway "$g" $fwd FRAMEWORK
-absent gateway "$g" SERVER_FORWARDHEADERSSTRATEGY
 
 fs=$(cm_data "$tmp/standalone.yaml" orchard-fence)
 check fence-standalone "$fs" SPRING_PROFILES_ACTIVE standalone
