@@ -1,20 +1,39 @@
 #!/bin/sh
-# Runs every chart test script in order and reports each result. Does not stop at
-# the first failure; exits with the number of failed scripts (capped at 255).
+# Runs every chart test script in order. Does not stop at the first failure.
+# Default output: one line per script (pass count) and the full output of any
+# script that failed. -v prints every script's full output.
+# Exits with the number of failed scripts (capped at 255).
 # Tooling: helm plus POSIX sh; no YAML parser.
-# Usage: sh templates/helm/orchard/tests/run-all.sh   (no arguments)
+# Usage: sh templates/helm/orchard/tests/run-all.sh [-v]
 set -u
+
+verbose=0
+[ "${1:-}" = "-v" ] && verbose=1
 
 here=$(cd "$(dirname "$0")" && pwd)
 failed=0
 names=""
 
 for t in render assert-env assert-routes signing-key negative; do
-  echo "=== $t.sh"
-  if sh "$here/$t.sh"; then
-    echo "--- PASS $t.sh"
+  if out=$(sh "$here/$t.sh" 2>&1); then
+    status=0
   else
-    echo "--- FAIL $t.sh"
+    status=$?
+  fi
+  # Passing checks are "ok ..." lines; negative controls print "... FAILED AS EXPECTED".
+  oks=$(printf '%s\n' "$out" | grep -c -E '^ok |FAILED AS EXPECTED$')
+  if [ "$status" -eq 0 ]; then
+    if [ "$verbose" -eq 1 ]; then
+      printf '%s\n' "$out"
+    fi
+    if [ "$oks" -gt 0 ]; then
+      printf 'PASS %-16s %s checks\n' "$t.sh" "$oks"
+    else
+      printf 'PASS %-16s\n' "$t.sh"
+    fi
+  else
+    printf 'FAIL %-16s (exit %s)\n' "$t.sh" "$status"
+    printf '%s\n' "$out"
     failed=$((failed + 1))
     names="$names $t.sh"
   fi
