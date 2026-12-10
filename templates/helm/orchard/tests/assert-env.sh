@@ -92,9 +92,11 @@ fg=$(cm_data "$tmp/google.yaml" orchard-fence)
 absent fence-google "$fg" SPRING_PROFILES_ACTIVE
 
 # The deprecated forwarded-header property must not appear anywhere in the output, in
-# env-var or property form (any case), not only in ConfigMap data.
-for r in default standalone; do
-  if grep -niE 'FORWARDHEADERSSTRATEGY|forward-headers-strategy' "$tmp/$r.yaml"; then
+# env-var or property form (any case, with or without - or _ between the words, e.g.
+# SERVER_FORWARDHEADERSSTRATEGY, SERVER_FORWARD_HEADERS_STRATEGY,
+# server.forward-headers-strategy), not only in ConfigMap data.
+for r in default standalone google; do
+  if grep -niE 'FORWARD[-_]?HEADERS[-_]?STRATEGY' "$tmp/$r.yaml"; then
     echo "FAIL $r output has a deprecated forward-headers-strategy key"; fail=1
   else echo "ok   $r output has no deprecated forward-headers-strategy key"; fi
 done
