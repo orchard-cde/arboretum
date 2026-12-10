@@ -140,7 +140,7 @@ if render --set fence.signingKey.generator.image.tag= >/dev/null 2>"$tmp/err"; t
 elif grep -qF "fence.signingKey.generator.image" "$tmp/err"; then echo "ok   tag unset: fails naming the image"
 else echo "FAIL tag unset: wrong error: $(cat "$tmp/err")"; fail=1; fi
 
-# ---- 4. replicas guard (kept as decided) -----------------------------------
+# ---- 4. replicas guard (Fence only) ----------------------------------------
 if render --set fence.replicas=2 >/dev/null 2>"$tmp/err"; then echo "FAIL replicas 2 while generating: render succeeded"; fail=1
 elif grep -qF "fence.replicas" "$tmp/err"; then echo "ok   replicas 2 while generating: fails naming fence.replicas"
 else echo "FAIL replicas 2: wrong error: $(cat "$tmp/err")"; fail=1; fi
