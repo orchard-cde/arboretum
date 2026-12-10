@@ -26,9 +26,10 @@ fence:
     tag: ""          # required
   replicas: 1
   port: 7779
-  existingSecret: "" # required; keys: FENCE_CLIENT_SECRET, FENCE_GATEWAY_CLIENT_SECRET, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET
+  existingSecret: "" # required; keys: FENCE_CLIENT_SECRET, FENCE_GATEWAY_CLIENT_SECRET; optional: GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET
   clientId: orchard-ui
-  standaloneProfile: false
+  # Standalone (no Google login) by default; set false when supplying real Google credentials.
+  standaloneProfile: true
   signingKey:
     existingSecret: ""
     # Owner-supplied image that creates the signing Secret (contract in

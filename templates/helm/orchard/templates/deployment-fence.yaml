@@ -15,8 +15,11 @@ spec:
       labels:
         {{- include "orchard.selectorLabels" (dict "ctx" . "component" "fence") | nindent 8 }}
     spec:
+      automountServiceAccountToken: false
       securityContext:
         runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: fence
           image: {{ printf "%s:%s" .Values.fence.image.repository .Values.fence.image.tag | quote }}
@@ -39,11 +42,13 @@ spec:
                 secretKeyRef:
                   name: {{ .Values.fence.existingSecret }}
                   key: GOOGLE_CLIENT_ID
+                  optional: true
             - name: GOOGLE_CLIENT_SECRET
               valueFrom:
                 secretKeyRef:
                   name: {{ .Values.fence.existingSecret }}
                   key: GOOGLE_CLIENT_SECRET
+                  optional: true
             - name: FENCE_SIGNING_KEY_PATH
               value: /opt/orchard/fence/signing-key.jwk
           ports:

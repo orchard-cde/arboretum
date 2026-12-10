@@ -15,8 +15,11 @@ spec:
       labels:
         {{- include "orchard.selectorLabels" (dict "ctx" . "component" "canopy") | nindent 8 }}
     spec:
+      automountServiceAccountToken: false
       securityContext:
         runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: canopy
           image: {{ printf "%s:%s" .Values.canopy.image.repository .Values.canopy.image.tag | quote }}

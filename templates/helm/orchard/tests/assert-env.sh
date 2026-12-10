@@ -53,6 +53,7 @@ tmp=$(mktemp -d "${TMPDIR:-/tmp}/orchard-env.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 render > "$tmp/default.yaml"
 render --set fence.standaloneProfile=true > "$tmp/standalone.yaml"
+render --set fence.standaloneProfile=false > "$tmp/google.yaml"
 
 dburl=$(awk '/^  database:/ { d = 1; next } d && /^    url:/ { print $2; exit }' "$chart/values.example.yaml")
 fwd=SERVER_REQUEST_HEADER_FORWARDED_STRATEGY
@@ -74,7 +75,8 @@ check fence "$f" FENCE_ISSUER https://orchard.example.internal/auth
 check fence "$f" FENCE_REDIRECT_URI https://orchard.example.internal/callback
 nonempty fence "$f" FENCE_CLIENT_ID
 check fence "$f" $fwd FRAMEWORK
-absent fence "$f" SPRING_PROFILES_ACTIVE
+# Standalone is the default (no Google login).
+check fence "$f" SPRING_PROFILES_ACTIVE standalone
 
 g=$(cm_data "$tmp/default.yaml" orchard-gateway)
 check gateway "$g" SERVER_PORT 8081
@@ -86,6 +88,8 @@ check gateway "$g" $fwd FRAMEWORK
 
 fs=$(cm_data "$tmp/standalone.yaml" orchard-fence)
 check fence-standalone "$fs" SPRING_PROFILES_ACTIVE standalone
+fg=$(cm_data "$tmp/google.yaml" orchard-fence)
+absent fence-google "$fg" SPRING_PROFILES_ACTIVE
 
 # The deprecated forwarded-header property must not appear anywhere in the output, in
 # env-var or property form (any case), not only in ConfigMap data.
@@ -157,7 +161,11 @@ for svc in trellis canopy fence gateway; do
   if [ "$cnt" = 1 ]; then echo "ok   $svc one Deployment"; else echo "FAIL $svc Deployment count $cnt"; fail=1; fi
   if printf '%s\n' "$d" | grep -qx '  replicas: 1'; then echo "ok   $svc replicas 1"; else echo "FAIL $svc replicas line"; fail=1; fi
   # pod-level securityContext is the first, the container's the second.
-  inb "$svc pod securityContext" "$(blk "$d" "securityContext:" 1)" "runAsNonRoot: true"
+  psc=$(blk "$d" "securityContext:" 1)
+  inb "$svc pod securityContext" "$psc" "runAsNonRoot: true"
+  inb "$svc pod seccompProfile" "$(blk "$psc" "seccompProfile:" 1)" "type: RuntimeDefault"
+  # Services do not call the Kubernetes API, so no ServiceAccount token is mounted.
+  inb "$svc pod spec" "$(blk "$(blk "$d" "template:" 1)" "spec:" 1)" "automountServiceAccountToken: false"
   csc=$(blk "$d" "securityContext:" 2)
   inb "$svc container securityContext" "$csc" "allowPrivilegeEscalation: false"
   inb "$svc container securityContext" "$csc" "readOnlyRootFilesystem: true"
@@ -200,6 +208,13 @@ f=$(dep_doc "$tmp/default.yaml" orchard-fence)
 for p in readinessProbe livenessProbe; do probe fence "$f" $p httpGet 7779 /actuator/health; done
 for key in FENCE_CLIENT_SECRET FENCE_GATEWAY_CLIENT_SECRET GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET; do
   skr fence "$f" "$key" orchard-fence-secrets
+done
+# The Google keys may be absent from the Secret: the pod must still start.
+for key in GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET; do
+  inb "fence $key secretKeyRef" "$(blk "$(blk "$f" "- name: $key" 1)" "secretKeyRef:" 1)" "optional: true"
+done
+for key in FENCE_CLIENT_SECRET FENCE_GATEWAY_CLIENT_SECRET; do
+  lacks "fence $key secretKeyRef" "$(blk "$(blk "$f" "- name: $key" 1)" "secretKeyRef:" 1)" "optional:"
 done
 fenv=$(val "$(blk "$f" "- name: FENCE_SIGNING_KEY_PATH" 1)" value)
 if [ "$fenv" = /opt/orchard/fence/signing-key.jwk ]; then echo "ok   fence FENCE_SIGNING_KEY_PATH $fenv"; else echo "FAIL FENCE_SIGNING_KEY_PATH '$fenv'"; fail=1; fi

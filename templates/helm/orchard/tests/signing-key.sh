@@ -71,6 +71,11 @@ inb job-hook "$ann" '"helm.sh/hook": pre-install,pre-upgrade'
 inb job-hook-delete "$ann" '"helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded'
 inb job-backoff "$j" "backoffLimit: 2"
 inb job-restart "$j" "restartPolicy: Never"
+jps=$(blk "$(blk "$j" "template:" 1)" "spec:" 1)
+inb job-pod-seccompProfile "$(blk "$(blk "$jps" "securityContext:" 1)" "seccompProfile:" 1)" "type: RuntimeDefault"
+# The generator calls the Kubernetes API with its ServiceAccount token: it must stay mounted.
+if [ -z "$jps" ]; then echo "FAIL job pod spec not found"; fail=1; fi
+notin job-pod-spec "$jps" "automountServiceAccountToken: false"
 sa=$(val "$j" serviceAccountName)
 if [ -n "$sa" ]; then echo "ok   job serviceAccountName '$sa'"; else echo "FAIL job serviceAccountName empty"; fail=1; fi
 c=$(blk "$j" "containers:" 1)

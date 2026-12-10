@@ -15,8 +15,11 @@ spec:
       labels:
         {{- include "orchard.selectorLabels" (dict "ctx" . "component" "trellis") | nindent 8 }}
     spec:
+      automountServiceAccountToken: false
       securityContext:
         runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: trellis
           image: {{ printf "%s:%s" .Values.trellis.image.repository .Values.trellis.image.tag | quote }}

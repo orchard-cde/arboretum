@@ -1,5 +1,6 @@
 #!/bin/sh
 # Runs every chart test script in order. Does not stop at the first failure.
+# guide-check.sh runs against guides/helm-orchard.md, resolved from the repo root.
 # Default output: one line per script (pass count) and the full output of any
 # script that failed. -v prints every script's full output.
 # Exits with the number of failed scripts (capped at 255).
@@ -11,11 +12,14 @@ verbose=0
 [ "${1:-}" = "-v" ] && verbose=1
 
 here=$(cd "$(dirname "$0")" && pwd)
+repo=$(cd "$here/../../../.." && pwd)
 failed=0
 names=""
 
-for t in render assert-env assert-routes signing-key negative; do
-  if out=$(sh "$here/$t.sh" 2>&1); then
+for t in render assert-env assert-routes signing-key negative guide-check; do
+  set --
+  [ "$t" = guide-check ] && set -- "$repo/guides/helm-orchard.md"
+  if out=$(sh "$here/$t.sh" "$@" 2>&1); then
     status=0
   else
     status=$?
