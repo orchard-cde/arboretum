@@ -46,6 +46,9 @@ error. Keep the required list in sync with `paths` in tests/negative.sh.
 {{- $_ := required (printf "%s.image.repository is required" $svc) (dig "image" "repository" "" (default dict (index $.Values $svc))) -}}
 {{- $_ := required (printf "%s.image.tag is required" $svc) (dig "image" "tag" "" (default dict (index $.Values $svc))) -}}
 {{- end -}}
+{{- if ne (int .Values.trellis.replicas) 1 -}}
+{{- fail "trellis.replicas must be 1 (the knothole volume is ReadWriteOnce)" -}}
+{{- end -}}
 {{- $url := required "trellis.database.url is required" (dig "database" "url" "" (default dict .Values.trellis)) -}}
 {{- if not (hasPrefix "jdbc:postgresql://" $url) -}}
 {{- fail (printf "trellis.database.url must start with jdbc:postgresql:// (got scheme %q)" (regexFind "^[^:/]*" $url)) -}}

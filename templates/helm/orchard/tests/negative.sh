@@ -82,4 +82,12 @@ else
   echo "trellis.knothole.storage empty: FAILED AS EXPECTED"
 fi
 
+if helm template orchard "$chart" -f "$chart/values.example.yaml" --set trellis.replicas=2 >/dev/null 2>"$tmp/err"; then
+  echo "trellis.replicas=2: SUCCEEDED (expected failure)"; fail=1
+elif ! grep -qF "trellis.replicas must be 1 (the knothole volume is ReadWriteOnce)" "$tmp/err"; then
+  echo "trellis.replicas=2: failed for the WRONG reason: $(cat "$tmp/err")"; fail=1
+else
+  echo "trellis.replicas=2: FAILED AS EXPECTED"
+fi
+
 exit "$fail"

@@ -209,8 +209,8 @@ done
 if grep -n 'secretRef:' "$tmp/default.yaml"; then echo "FAIL output has an envFrom secretRef"; fail=1; else echo "ok   no envFrom secretRef in output"; fi
 
 # replicas follows the value
-r=$(render --set trellis.replicas=3 | dep_doc /dev/stdin orchard-trellis)
-if printf '%s\n' "$r" | grep -qx '  replicas: 3'; then echo "ok   trellis replicas 3"; else echo "FAIL trellis replicas value"; fail=1; fi
+r=$(render --set canopy.replicas=3 | dep_doc /dev/stdin orchard-canopy)
+if printf '%s\n' "$r" | grep -qx '  replicas: 3'; then echo "ok   canopy replicas 3"; else echo "FAIL canopy replicas value"; fail=1; fi
 
 # No host-level access anywhere in the output.
 for w in hostNetwork hostPath hostPort hostPID hostIPC; do
@@ -252,10 +252,23 @@ pvc=$(render --set trellis.knothole.storageClassName=fast | doc /dev/stdin Persi
 inb "trellis pvc storageClassName" "$pvc" "storageClassName: fast"
 pvc=$(render --set trellis.knothole.storage=5Gi | doc /dev/stdin PersistentVolumeClaim orchard-trellis-knothole)
 inb "trellis pvc storage override" "$(blk "$pvc" "requests:" 1)" "storage: 5Gi"
-lacks "trellis pod securityContext default" "$(blk "$t" "securityContext:" 1)" "fsGroup"
-tf=$(render --set trellis.podSecurityContext.fsGroup=1000 | dep_doc /dev/stdin orchard-trellis)
-inb "trellis pod securityContext fsGroup" "$(blk "$tf" "securityContext:" 1)" "fsGroup: 1000"
-inb "trellis pod securityContext fsGroup" "$(blk "$tf" "securityContext:" 1)" "runAsNonRoot: true"
+psc=$(blk "$t" "securityContext:" 1)
+inb "trellis pod securityContext default" "$psc" "runAsNonRoot: true"
+lacks "trellis pod securityContext default" "$psc" "fsGroup"
+lacks "trellis pod securityContext default" "$psc" "fsGroupChangePolicy"
+psc=$(render --set trellis.podSecurityContext.fsGroup=1000 | dep_doc /dev/stdin orchard-trellis | { d=$(cat); blk "$d" "securityContext:" 1; })
+inb "trellis pod securityContext fsGroup" "$psc" "fsGroup: 1000"
+inb "trellis pod securityContext fsGroup" "$psc" "fsGroupChangePolicy: OnRootMismatch"
+inb "trellis pod securityContext fsGroup" "$psc" "runAsNonRoot: true"
+psc=$(render --set trellis.podSecurityContext.fsGroup=1000 --set trellis.podSecurityContext.fsGroupChangePolicy=Always | dep_doc /dev/stdin orchard-trellis | { d=$(cat); blk "$d" "securityContext:" 1; })
+inb "trellis pod securityContext explicit policy" "$psc" "fsGroupChangePolicy: Always"
+lacks "trellis pod securityContext explicit policy" "$psc" "OnRootMismatch"
+psc=$(render --set trellis.podSecurityContext.runAsNonRoot=false | dep_doc /dev/stdin orchard-trellis | { d=$(cat); blk "$d" "securityContext:" 1; })
+nr=$(printf '%s\n' "$psc" | grep -c 'runAsNonRoot:' || true)
+if [ "$nr" = 1 ]; then echo "ok   trellis pod securityContext one runAsNonRoot"; else echo "FAIL trellis pod securityContext runAsNonRoot count $nr"; fail=1; fi
+inb "trellis pod securityContext runAsNonRoot stays" "$psc" "runAsNonRoot: true"
+inb "trellis strategy" "$(blk "$t" "strategy:" 1)" "type: Recreate"
+inb "trellis pvc keep" "$(blk "$(doc "$tmp/default.yaml" PersistentVolumeClaim orchard-trellis-knothole)" "annotations:" 1)" "helm.sh/resource-policy: keep"
 
 k=$(dep_doc "$tmp/default.yaml" orchard-canopy)
 for p in readinessProbe livenessProbe; do

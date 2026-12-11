@@ -147,7 +147,9 @@ every value. These keys are required; the render fails without them:
 | `ingress.host` | hostname served by the Ingress |
 | `fence.signingKey.generator.image.*` | only when `fence.signingKey.existingSecret` is empty |
 
-Optional keys and their defaults: `*.replicas` (1), `trellis.port` (8080),
+Optional keys and their defaults: `canopy.replicas`, `fence.replicas` and
+`gateway.replicas` (1 each; `trellis.replicas` is fixed at 1 and the render fails
+otherwise), `trellis.port` (8080),
 `canopy.port` (3000), `fence.port` (7779), `gateway.port` (2222, SSH),
 `gateway.adminPort` (8081), `fence.clientId` (`orchard-ui`), `gateway.oauth2ClientId`
 (`orchard-gateway`), `fence.standaloneProfile` (`true`), `gateway.service.type`
@@ -157,6 +159,18 @@ Optional keys and their defaults: `*.replicas` (1), `trellis.port` (8080),
 (empty; set `fsGroup` when the StorageClass does not make the volume writable by the
 image's user). Every service gets `SERVER_FORWARD_HEADERS_STRATEGY=framework`, so
 `X-Forwarded-*` headers from the Ingress are honoured.
+
+With `fsGroup` set, the chart also sets `fsGroupChangePolicy: OnRootMismatch` unless you
+set the policy yourself. Trellis requires its vault directory to be exactly `rwx------`
+and `master.key` exactly `rw-------`; kubelet's default policy, `Always`, adds group
+permissions to every file on each mount, so Trellis exits on the next restart. Set
+`fsGroup` before the first install: changing it later triggers the recursive ownership
+change once.
+
+`helm uninstall` leaves the knothole PVC in place (`helm.sh/resource-policy: keep`).
+Delete the PVC to discard the vault. Back up `master.key`
+(`/var/lib/orchard/knothole/master.key` in the Trellis pod): the vault is unreadable
+without it.
 
 ```yaml
 trellis:
@@ -217,6 +231,9 @@ helm upgrade --install orchard templates/helm/orchard \
 The release name sets resource names: with `orchard` they are `orchard-trellis`,
 `orchard-canopy`, `orchard-fence` and `orchard-gateway`. A release name that does not
 contain `orchard` yields `<release>-orchard-<service>`.
+
+Trellis restarts with a short outage on `helm upgrade`: its Deployment uses the
+`Recreate` strategy because the knothole volume is ReadWriteOnce.
 
 On a Rancher-managed cluster the same commands apply: point `kubectl` and Helm at that
 cluster's kubeconfig, or pass `--kubeconfig` and `--kube-context`.
