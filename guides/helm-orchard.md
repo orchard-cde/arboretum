@@ -247,15 +247,9 @@ by `gateway.service.type`.
 - **Gateway internal SSH key.** The Ansible role sets `GATEWAY_INTERNAL_SSH_KEY_PATH`;
   the chart does not. Whether Gateway needs it at startup is unverified. The chart test
   asserting it is absent is deliberate, pending a test deployment.
-- **Fence issuer.** `FENCE_ISSUER` is `<scheme>://<ingress.host>/auth`, while Gateway's
-  `GATEWAY_FENCE_ISSUER_URI` is Fence's in-cluster Service URL (`http://...`). If Gateway
-  validates the token `iss` claim against its issuer URI, the two differ. Not yet
-  examined; parked for the first test deployment.
 - **Writable paths.** Every container has a read-only root filesystem; only `/tmp` (an
   `emptyDir`) is writable, plus the read-only Secret mounts. Whether the real images need
   other writable paths is unknown until they run.
 - **Secret file modes.** Mounted Secret files are mode `0444`; a service that insists on
   stricter key-file permissions, such as an SSH host key, may reject them.
-- **Canopy health path.** Canopy is probed with a TCP socket check, a weaker signal than
-  an HTTP health endpoint, because its health path is unverified.
 - **Images.** None are published; the generator image is the owner's to supply.

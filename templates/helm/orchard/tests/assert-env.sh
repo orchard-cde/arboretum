@@ -52,6 +52,7 @@ render --set fence.standaloneProfile=true > "$tmp/standalone.yaml"
 render --set fence.standaloneProfile=false > "$tmp/google.yaml"
 render --set ingress.tls.secretName= > "$tmp/notls.yaml"
 render --set fence.port=7000 > "$tmp/fport.yaml"
+render --set fence.clientId=my-ui > "$tmp/clientid.yaml"
 
 dburl=$(awk '/^  database:/ { d = 1; next } d && /^    url:/ { print $2; exit }' "$chart/values.example.yaml")
 fwd=SERVER_FORWARD_HEADERS_STRATEGY
@@ -63,6 +64,13 @@ check trellis "$t" SPRING_DATASOURCE_USERNAME orchard
 check trellis "$t" $fwd framework
 absent trellis "$t" SERVER_REQUEST_HEADER_FORWARDED_STRATEGY
 absent trellis "$t" SERVER_USE_FORWARD_HEADERS
+check trellis "$t" ORCHARD_SECURITY_OAUTH2_ENABLED true
+check trellis "$t" SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI https://orchard.example.internal/auth
+check trellis "$t" SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI http://orchard-fence:7779/auth/oauth2/jwks
+tp=$(cm_data "$tmp/fport.yaml" orchard-trellis)
+check trellis-fport "$tp" SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI http://orchard-fence:7000/auth/oauth2/jwks
+tn=$(cm_data "$tmp/notls.yaml" orchard-trellis)
+check trellis-notls "$tn" SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI http://orchard.example.internal/auth
 
 c=$(cm_data "$tmp/default.yaml" orchard-canopy)
 check canopy "$c" SERVER_PORT 3000
@@ -70,6 +78,12 @@ check canopy "$c" ORCHARD_CORE_BASE_URL http://orchard-trellis:8080
 check canopy "$c" $fwd framework
 absent canopy "$c" SERVER_REQUEST_HEADER_FORWARDED_STRATEGY
 absent canopy "$c" SERVER_USE_FORWARD_HEADERS
+check canopy "$c" ORCHARD_FENCE_ISSUER_URI https://orchard.example.internal/auth
+check canopy "$c" ORCHARD_FENCE_CLIENT_ID orchard-ui
+cn=$(cm_data "$tmp/notls.yaml" orchard-canopy)
+check canopy-notls "$cn" ORCHARD_FENCE_ISSUER_URI http://orchard.example.internal/auth
+check canopy-clientid "$(cm_data "$tmp/clientid.yaml" orchard-canopy)" ORCHARD_FENCE_CLIENT_ID my-ui
+check fence-clientid "$(cm_data "$tmp/clientid.yaml" orchard-fence)" FENCE_CLIENT_ID my-ui
 
 f=$(cm_data "$tmp/default.yaml" orchard-fence)
 check fence "$f" FENCE_PORT 7779
@@ -209,8 +223,8 @@ skr trellis "$t" SPRING_DATASOURCE_PASSWORD orchard-trellis-secrets
 
 k=$(dep_doc "$tmp/default.yaml" orchard-canopy)
 for p in readinessProbe livenessProbe; do
-  probe canopy "$k" $p tcpSocket 3000
-  if [ -n "$(blk "$(blk "$k" "$p:" 1)" "httpGet:" 1)" ]; then echo "FAIL canopy $p uses httpGet"; fail=1; fi
+  probe canopy "$k" $p httpGet 3000 /actuator/health
+  if [ -n "$(blk "$(blk "$k" "$p:" 1)" "tcpSocket:" 1)" ]; then echo "FAIL canopy $p uses tcpSocket"; fail=1; fi
 done
 lacks canopy "$k" "secretRef"
 lacks canopy "$k" "secretName"
