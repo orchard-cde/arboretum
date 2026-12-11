@@ -30,10 +30,12 @@ spec:
             - name: http
               containerPort: {{ .Values.canopy.port }}
           readinessProbe:
-            tcpSocket:
+            httpGet:
+              path: /actuator/health
               port: {{ .Values.canopy.port }}
           livenessProbe:
-            tcpSocket:
+            httpGet:
+              path: /actuator/health
               port: {{ .Values.canopy.port }}
             initialDelaySeconds: 15
           securityContext:

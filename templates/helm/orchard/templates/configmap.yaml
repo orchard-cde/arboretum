@@ -13,6 +13,9 @@ data:
   SERVER_FORWARD_HEADERS_STRATEGY: {{ $fwd | quote }}
   SPRING_DATASOURCE_URL: {{ .Values.trellis.database.url | quote }}
   SPRING_DATASOURCE_USERNAME: {{ .Values.trellis.database.username | quote }}
+  ORCHARD_SECURITY_OAUTH2_ENABLED: "true"
+  SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI: {{ $issuer | quote }}
+  SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: {{ printf "%s/auth/oauth2/jwks" (include "orchard.fenceUrl" .) | quote }}
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -25,6 +28,8 @@ data:
   SERVER_PORT: {{ .Values.canopy.port | quote }}
   SERVER_FORWARD_HEADERS_STRATEGY: {{ $fwd | quote }}
   ORCHARD_CORE_BASE_URL: {{ include "orchard.trellisUrl" . | quote }}
+  ORCHARD_FENCE_ISSUER_URI: {{ $issuer | quote }}
+  ORCHARD_FENCE_CLIENT_ID: {{ .Values.fence.clientId | quote }}
 ---
 apiVersion: v1
 kind: ConfigMap
