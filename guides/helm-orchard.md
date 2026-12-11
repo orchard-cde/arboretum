@@ -227,7 +227,7 @@ kubectl -n orchard port-forward svc/orchard-trellis 8080:8080
 curl -fsS http://localhost:8080/actuator/health
 
 kubectl -n orchard port-forward svc/orchard-fence 7779:7779
-curl -fsS http://localhost:7779/actuator/health
+curl -fsS http://localhost:7779/auth/actuator/health
 
 kubectl -n orchard port-forward deploy/orchard-gateway 8081:8081
 curl -fsS http://localhost:8081/actuator/health

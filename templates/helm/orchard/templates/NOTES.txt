@@ -17,6 +17,6 @@ Check Trellis and Fence health from your workstation:
   curl -fsS http://localhost:8080/actuator/health
 
   kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "orchard.svcName" (dict "ctx" . "component" "fence") }} 7779:{{ .Values.fence.port }}
-  curl -fsS http://localhost:7779/actuator/health
+  curl -fsS http://localhost:7779/auth/actuator/health
 
 Gateway SSH is exposed by Service {{ include "orchard.svcName" (dict "ctx" . "component" "gateway") }} ({{ .Values.gateway.service.type }}) on port {{ .Values.gateway.port }}.

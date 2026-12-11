@@ -56,11 +56,11 @@ spec:
               containerPort: {{ .Values.fence.port }}
           readinessProbe:
             httpGet:
-              path: /actuator/health
+              path: /auth/actuator/health
               port: {{ .Values.fence.port }}
           livenessProbe:
             httpGet:
-              path: /actuator/health
+              path: /auth/actuator/health
               port: {{ .Values.fence.port }}
             initialDelaySeconds: 30
           securityContext:
