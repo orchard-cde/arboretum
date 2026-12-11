@@ -5,11 +5,14 @@ cluster with the chart at [`templates/helm/orchard/`](../templates/helm/orchard/
 
 ## Status
 
-- **The chart cannot be deployed end to end yet.** Orchard does not publish registry
-  images, and the chart manages none: `image.repository` and `image.tag` are required
-  inputs for all four services, with no defaults. The chart is verified by rendering and
-  assertions only (`sh templates/helm/orchard/tests/run-all.sh`), which does not show
-  that Orchard starts on Kubernetes.
+- **Orchard publishes no registry images**, and the chart manages none:
+  `image.repository` and `image.tag` are required inputs for all four services, with no
+  defaults. The chart was installed once into a kind cluster with locally built v0.7.0
+  images; the OIDC discovery, authorize redirect, device flow, Trellis token validation
+  and Canopy session endpoint were verified through the Ingress. TLS, the signing-key
+  generator Job, native Trellis, Gateway SSH and groves were not. Beyond that install the
+  chart is verified by rendering and assertions only
+  (`sh templates/helm/orchard/tests/run-all.sh`). See Known open items for the limits.
 - The chart runs the control plane only and configures no provider. A v0.7.0 native
   Trellis image exits at startup in a pod (its QEMU startup runner is compiled in and
   cannot be disabled). A v0.7.0 jar-mode image starts with
@@ -88,7 +91,9 @@ cannot authenticate to Fence.
 Fence's Google login is optional. `fence.standaloneProfile` defaults to `true`, which
 runs Fence with the `standalone` Spring profile (`SPRING_PROFILES_ACTIVE=standalone`).
 The chart cannot read the Google credentials inside the Secret, so it does not infer the
-profile; set it `false` when you supply real Google credentials.
+profile; set it `false` when you supply real Google credentials. With real credentials, register
+`<scheme>://<ingress.host>/auth/login/oauth2/code/google` as the authorized redirect URI
+(Fence runs under the `/auth` context path).
 
 ## Fence signing key
 
@@ -212,8 +217,9 @@ about them. `ingress.tls.secretName` names an existing TLS Secret for `ingress.h
 you create it.
 
 Plain HTTP: with `ingress.tls.secretName` empty, no TLS block is rendered, the Ingress
-serves plain HTTP, and Fence's `FENCE_ISSUER` and `FENCE_REDIRECT_URI` use `http://`.
-`NOTES.txt` prints a warning. Do not expose such a deployment beyond a trusted network.
+serves plain HTTP, and every public URL switches to `http://`: Fence's `FENCE_ISSUER`
+and `FENCE_REDIRECT_URI`, Canopy's `ORCHARD_FENCE_ISSUER_URI` and Trellis's issuer URI.
+Canopy's session cookie is not marked Secure. `NOTES.txt` prints a warning. Do not expose such a deployment beyond a trusted network.
 
 The Ingress routes `/api` (prefix) to Trellis; `/auth/session` (exact) to Canopy;
 `/auth` (prefix) to Fence; and `/` to Canopy. The exact match is what keeps
@@ -274,14 +280,22 @@ by `gateway.service.type`.
   the chart does not. Whether Gateway needs it at startup is unverified. The chart test
   asserting it is absent is deliberate, pending a test deployment.
 - **`/api` bypasses the Canopy BFF.** The Ingress cannot split on the `Authorization`
-  header, so browser calls to `/api` reach Trellis directly.
+  header, so browser calls to `/api` reach Trellis directly. With a jar-mode v0.7.0
+  Trellis (auth enforced), those same-origin calls carry only Canopy's session cookie, so
+  every UI data call after sign-in gets 401 and the UI shows no data. With a native
+  v0.7.0 Trellis (auth ignored, orchard #282 item 3), `/api` is served unauthenticated on
+  the public Ingress.
 - **Native Trellis ignores the auth toggle.** Orchard #282 item 3: the v0.7.0 native
   binary serves `/api` unauthenticated despite `ORCHARD_SECURITY_OAUTH2_ENABLED=true`;
   jar mode honours it.
 - **Issuer host must resolve in-cluster.** Canopy fetches
   `<scheme>://<ingress.host>/auth/.well-known/openid-configuration` at startup from
   inside the cluster; orchard-ui #191 adds a separate Fence base URL. Trellis and Gateway
-  use the in-cluster Service.
+  use the in-cluster Service. Remedies: a CoreDNS hosts entry or rewrite mapping
+  `ingress.host` to the ingress controller's Service, or pod `hostAliases` (not exposed
+  by the chart). With TLS, Canopy's image must trust the certificate: use a publicly
+  trusted certificate, or add the CA to its truststore. Canopy crash-loops until Fence
+  answers that request (seen on upgrade; it recovers by itself).
 - **Writable paths.** Every container has a read-only root filesystem; only `/tmp` (an
   `emptyDir`) is writable everywhere, plus the Trellis knothole PVC at `/var/lib/orchard`.
   The generator Job has no writable path.
