@@ -10,8 +10,11 @@ cluster with the chart at [`templates/helm/orchard/`](../templates/helm/orchard/
   inputs for all four services, with no defaults. The chart is verified by rendering and
   assertions only (`sh templates/helm/orchard/tests/run-all.sh`), which does not show
   that Orchard starts on Kubernetes.
-- The chart runs the control plane only. No nursery or seedling provider is configured;
-  whether Trellis starts cleanly without one is unverified.
+- The chart runs the control plane only and configures no provider. A v0.7.0 native
+  Trellis image exits at startup in a pod (its QEMU startup runner is compiled in and
+  cannot be disabled). A v0.7.0 jar-mode image starts with
+  `ORCHARD_NURSERY_PROVIDER=container` supplied by the image. Orchard `main` after
+  PR #351 removes both limits.
 - Every image reference in this guide is a placeholder (`registry.example.com/...`).
 
 ## Prerequisites
@@ -66,15 +69,16 @@ GATEWAY_SECRET=$(openssl rand -hex 32)
 printf 'SPRING_DATASOURCE_PASSWORD=%s\n' 'REPLACE_WITH_DB_PASSWORD' > trellis.env
 printf 'FENCE_CLIENT_SECRET=%s\nFENCE_GATEWAY_CLIENT_SECRET=%s\nGOOGLE_CLIENT_ID=\nGOOGLE_CLIENT_SECRET=\n' \
   "$(openssl rand -hex 32)" "$GATEWAY_SECRET" > fence.env
-printf 'GATEWAY_OAUTH2_CLIENT_SECRET=%s\n' "$GATEWAY_SECRET" > gateway.env
+printf '%s' "$GATEWAY_SECRET" > gateway.secret
 ssh-keygen -t ed25519 -N '' -C '' -f gateway-host-key
 
 kubectl -n orchard create secret generic orchard-trellis-secrets --from-env-file=trellis.env
 kubectl -n orchard create secret generic orchard-fence-secrets --from-env-file=fence.env
 kubectl -n orchard create secret generic orchard-gateway-secrets \
-  --from-env-file=gateway.env --from-file=gateway-host-key=gateway-host-key
+  --from-file=GATEWAY_OAUTH2_CLIENT_SECRET=gateway.secret \
+  --from-file=gateway-host-key=gateway-host-key
 
-rm -f trellis.env fence.env gateway.env gateway-host-key gateway-host-key.pub
+rm -f trellis.env fence.env gateway.secret gateway-host-key gateway-host-key.pub
 ```
 
 The Gateway host key format is whatever the Gateway image expects; the `ssh-keygen`
@@ -151,7 +155,8 @@ Optional keys and their defaults: `*.replicas` (1), `trellis.port` (8080),
 `trellis.knothole.storage` (`1Gi`, PVC for Trellis's knothole vault and master key),
 `trellis.knothole.storageClassName` (empty, default class), `trellis.podSecurityContext`
 (empty; set `fsGroup` when the StorageClass does not make the volume writable by the
-image's user).
+image's user). Every service gets `SERVER_FORWARD_HEADERS_STRATEGY=framework`, so
+`X-Forwarded-*` headers from the Ingress are honoured.
 
 ```yaml
 trellis:
@@ -251,9 +256,18 @@ by `gateway.service.type`.
 - **Gateway internal SSH key.** The Ansible role sets `GATEWAY_INTERNAL_SSH_KEY_PATH`;
   the chart does not. Whether Gateway needs it at startup is unverified. The chart test
   asserting it is absent is deliberate, pending a test deployment.
+- **`/api` bypasses the Canopy BFF.** The Ingress cannot split on the `Authorization`
+  header, so browser calls to `/api` reach Trellis directly.
+- **Native Trellis ignores the auth toggle.** Orchard #282 item 3: the v0.7.0 native
+  binary serves `/api` unauthenticated despite `ORCHARD_SECURITY_OAUTH2_ENABLED=true`;
+  jar mode honours it.
+- **Issuer host must resolve in-cluster.** Canopy fetches
+  `<scheme>://<ingress.host>/auth/.well-known/openid-configuration` at startup from
+  inside the cluster; orchard-ui #191 adds a separate Fence base URL. Trellis and Gateway
+  use the in-cluster Service.
 - **Writable paths.** Every container has a read-only root filesystem; only `/tmp` (an
-  `emptyDir`) is writable, plus the read-only Secret mounts. Whether the real images need
-  other writable paths is unknown until they run.
+  `emptyDir`) is writable everywhere, plus the Trellis knothole PVC at `/var/lib/orchard`.
+  The generator Job has no writable path.
 - **Secret file modes.** Mounted Secret files are mode `0444`; a service that insists on
   stricter key-file permissions, such as an SSH host key, may reject them.
 - **Images.** None are published; the generator image is the owner's to supply.
