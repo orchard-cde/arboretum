@@ -7,6 +7,8 @@ metadata:
     app.kubernetes.io/component: trellis
 spec:
   replicas: {{ .Values.trellis.replicas }}
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       {{- include "orchard.selectorLabels" (dict "ctx" . "component" "trellis") | nindent 6 }}
@@ -16,13 +18,12 @@ spec:
         {{- include "orchard.selectorLabels" (dict "ctx" . "component" "trellis") | nindent 8 }}
     spec:
       automountServiceAccountToken: false
+      {{- $psc := merge (dict "runAsNonRoot" true "seccompProfile" (dict "type" "RuntimeDefault")) (deepCopy .Values.trellis.podSecurityContext) }}
+      {{- if and (hasKey $psc "fsGroup") (not (hasKey $psc "fsGroupChangePolicy")) }}
+      {{- $_ := set $psc "fsGroupChangePolicy" "OnRootMismatch" }}
+      {{- end }}
       securityContext:
-        runAsNonRoot: true
-        seccompProfile:
-          type: RuntimeDefault
-        {{- with .Values.trellis.podSecurityContext }}
-        {{- toYaml . | nindent 8 }}
-        {{- end }}
+        {{- toYaml $psc | nindent 8 }}
       containers:
         - name: trellis
           image: {{ printf "%s:%s" .Values.trellis.image.repository .Values.trellis.image.tag | quote }}
