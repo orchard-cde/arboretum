@@ -1,5 +1,5 @@
 {{- $scheme := ternary "https" "http" (not (empty .Values.ingress.tls.secretName)) -}}
-{{- $fwd := "FRAMEWORK" }}
+{{- $fwd := "framework" }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -9,7 +9,7 @@ metadata:
     app.kubernetes.io/component: trellis
 data:
   SERVER_PORT: {{ .Values.trellis.port | quote }}
-  SERVER_REQUEST_HEADER_FORWARDED_STRATEGY: {{ $fwd | quote }}
+  SERVER_FORWARD_HEADERS_STRATEGY: {{ $fwd | quote }}
   SPRING_DATASOURCE_URL: {{ .Values.trellis.database.url | quote }}
   SPRING_DATASOURCE_USERNAME: {{ .Values.trellis.database.username | quote }}
 ---
@@ -22,7 +22,7 @@ metadata:
     app.kubernetes.io/component: canopy
 data:
   SERVER_PORT: {{ .Values.canopy.port | quote }}
-  SERVER_REQUEST_HEADER_FORWARDED_STRATEGY: {{ $fwd | quote }}
+  SERVER_FORWARD_HEADERS_STRATEGY: {{ $fwd | quote }}
   ORCHARD_CORE_BASE_URL: {{ include "orchard.trellisUrl" . | quote }}
 ---
 apiVersion: v1
@@ -37,7 +37,7 @@ data:
   FENCE_ISSUER: {{ printf "%s://%s/auth" $scheme .Values.ingress.host | quote }}
   FENCE_REDIRECT_URI: {{ printf "%s://%s/callback" $scheme .Values.ingress.host | quote }}
   FENCE_CLIENT_ID: {{ .Values.fence.clientId | quote }}
-  SERVER_REQUEST_HEADER_FORWARDED_STRATEGY: {{ $fwd | quote }}
+  SERVER_FORWARD_HEADERS_STRATEGY: {{ $fwd | quote }}
   {{- if .Values.fence.standaloneProfile }}
   SPRING_PROFILES_ACTIVE: "standalone"
   {{- end }}
@@ -51,7 +51,7 @@ metadata:
     app.kubernetes.io/component: gateway
 data:
   SERVER_PORT: {{ .Values.gateway.adminPort | quote }}
-  SERVER_REQUEST_HEADER_FORWARDED_STRATEGY: {{ $fwd | quote }}
+  SERVER_FORWARD_HEADERS_STRATEGY: {{ $fwd | quote }}
   GATEWAY_SSH_PORT: {{ .Values.gateway.port | quote }}
   GATEWAY_TRELLIS_BASE_URL: {{ include "orchard.trellisUrl" . | quote }}
   GATEWAY_FENCE_ISSUER_URI: {{ include "orchard.fenceUrl" . | quote }}
