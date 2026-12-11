@@ -50,6 +50,8 @@ trap 'rm -rf "$tmp"' EXIT
 render > "$tmp/default.yaml"
 render --set fence.standaloneProfile=true > "$tmp/standalone.yaml"
 render --set fence.standaloneProfile=false > "$tmp/google.yaml"
+render --set ingress.tls.secretName= > "$tmp/notls.yaml"
+render --set fence.port=7000 > "$tmp/fport.yaml"
 
 dburl=$(awk '/^  database:/ { d = 1; next } d && /^    url:/ { print $2; exit }' "$chart/values.example.yaml")
 fwd=SERVER_FORWARD_HEADERS_STRATEGY
@@ -72,7 +74,8 @@ absent canopy "$c" SERVER_USE_FORWARD_HEADERS
 f=$(cm_data "$tmp/default.yaml" orchard-fence)
 check fence "$f" FENCE_PORT 7779
 check fence "$f" FENCE_ISSUER https://orchard.example.internal/auth
-check fence "$f" FENCE_REDIRECT_URI https://orchard.example.internal/callback
+check fence "$f" FENCE_REDIRECT_URI https://orchard.example.internal/login/oauth2/code/fence
+check fence "$f" SERVER_SERVLET_CONTEXT_PATH /auth
 nonempty fence "$f" FENCE_CLIENT_ID
 check fence "$f" $fwd framework
 absent fence "$f" SERVER_REQUEST_HEADER_FORWARDED_STRATEGY
@@ -80,15 +83,22 @@ absent fence "$f" SERVER_USE_FORWARD_HEADERS
 # Standalone is the default (no Google login).
 check fence "$f" SPRING_PROFILES_ACTIVE standalone
 
+fn=$(cm_data "$tmp/notls.yaml" orchard-fence)
+check fence-notls "$fn" FENCE_ISSUER http://orchard.example.internal/auth
+check fence-notls "$fn" FENCE_REDIRECT_URI http://orchard.example.internal/login/oauth2/code/fence
+
 g=$(cm_data "$tmp/default.yaml" orchard-gateway)
 check gateway "$g" SERVER_PORT 8081
 check gateway "$g" GATEWAY_SSH_PORT 2222
 check gateway "$g" GATEWAY_TRELLIS_BASE_URL http://orchard-trellis:8080
-check gateway "$g" GATEWAY_FENCE_ISSUER_URI http://orchard-fence:7779
+check gateway "$g" GATEWAY_FENCE_ISSUER_URI http://orchard-fence:7779/auth
 nonempty gateway "$g" GATEWAY_OAUTH2_CLIENT_ID
 check gateway "$g" $fwd framework
 absent gateway "$g" SERVER_REQUEST_HEADER_FORWARDED_STRATEGY
 absent gateway "$g" SERVER_USE_FORWARD_HEADERS
+
+gp=$(cm_data "$tmp/fport.yaml" orchard-gateway)
+check gateway-fport "$gp" GATEWAY_FENCE_ISSUER_URI http://orchard-fence:7000/auth
 
 fs=$(cm_data "$tmp/standalone.yaml" orchard-fence)
 check fence-standalone "$fs" SPRING_PROFILES_ACTIVE standalone
@@ -209,7 +219,7 @@ lacks canopy "$k" "orchard-fence-secrets"
 lacks canopy "$k" "orchard-gateway-secrets"
 
 f=$(dep_doc "$tmp/default.yaml" orchard-fence)
-for p in readinessProbe livenessProbe; do probe fence "$f" $p httpGet 7779 /actuator/health; done
+for p in readinessProbe livenessProbe; do probe fence "$f" $p httpGet 7779 /auth/actuator/health; done
 for key in FENCE_CLIENT_SECRET FENCE_GATEWAY_CLIENT_SECRET GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET; do
   skr fence "$f" "$key" orchard-fence-secrets
 done

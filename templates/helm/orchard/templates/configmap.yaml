@@ -1,5 +1,6 @@
 {{- $scheme := ternary "https" "http" (not (empty .Values.ingress.tls.secretName)) -}}
 {{- $fwd := "framework" }}
+{{- $issuer := printf "%s://%s/auth" $scheme .Values.ingress.host }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -34,8 +35,9 @@ metadata:
     app.kubernetes.io/component: fence
 data:
   FENCE_PORT: {{ .Values.fence.port | quote }}
-  FENCE_ISSUER: {{ printf "%s://%s/auth" $scheme .Values.ingress.host | quote }}
-  FENCE_REDIRECT_URI: {{ printf "%s://%s/callback" $scheme .Values.ingress.host | quote }}
+  FENCE_ISSUER: {{ $issuer | quote }}
+  FENCE_REDIRECT_URI: {{ printf "%s://%s/login/oauth2/code/fence" $scheme .Values.ingress.host | quote }}
+  SERVER_SERVLET_CONTEXT_PATH: "/auth"
   FENCE_CLIENT_ID: {{ .Values.fence.clientId | quote }}
   SERVER_FORWARD_HEADERS_STRATEGY: {{ $fwd | quote }}
   {{- if .Values.fence.standaloneProfile }}
@@ -54,5 +56,5 @@ data:
   SERVER_FORWARD_HEADERS_STRATEGY: {{ $fwd | quote }}
   GATEWAY_SSH_PORT: {{ .Values.gateway.port | quote }}
   GATEWAY_TRELLIS_BASE_URL: {{ include "orchard.trellisUrl" . | quote }}
-  GATEWAY_FENCE_ISSUER_URI: {{ include "orchard.fenceUrl" . | quote }}
+  GATEWAY_FENCE_ISSUER_URI: {{ printf "%s/auth" (include "orchard.fenceUrl" .) | quote }}
   GATEWAY_OAUTH2_CLIENT_ID: {{ .Values.gateway.oauth2ClientId | quote }}
