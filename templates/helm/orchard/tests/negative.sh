@@ -74,4 +74,12 @@ else
   echo "defaults: FAILED AS EXPECTED"
 fi
 
+if helm template orchard "$chart" -f "$chart/values.example.yaml" --set trellis.knothole.storage= >/dev/null 2>"$tmp/err"; then
+  echo "trellis.knothole.storage empty: SUCCEEDED (expected failure)"; fail=1
+elif ! grep -qF "trellis.knothole.storage is required" "$tmp/err"; then
+  echo "trellis.knothole.storage empty: failed for the WRONG reason: $(cat "$tmp/err")"; fail=1
+else
+  echo "trellis.knothole.storage empty: FAILED AS EXPECTED"
+fi
+
 exit "$fail"
