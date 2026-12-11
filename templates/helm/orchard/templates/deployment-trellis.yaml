@@ -20,6 +20,9 @@ spec:
         runAsNonRoot: true
         seccompProfile:
           type: RuntimeDefault
+        {{- with .Values.trellis.podSecurityContext }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
       containers:
         - name: trellis
           image: {{ printf "%s:%s" .Values.trellis.image.repository .Values.trellis.image.tag | quote }}
@@ -32,6 +35,10 @@ spec:
                 secretKeyRef:
                   name: {{ .Values.trellis.existingSecret }}
                   key: SPRING_DATASOURCE_PASSWORD
+            - name: ORCHARD_KNOTHOLE_VAULT_PATH
+              value: /var/lib/orchard/knothole/vault
+            - name: ORCHARD_KNOTHOLE_MASTER_KEY_PATH
+              value: /var/lib/orchard/knothole/master.key
           ports:
             - name: http
               containerPort: {{ .Values.trellis.port }}
@@ -53,6 +60,11 @@ spec:
           volumeMounts:
             - name: tmp
               mountPath: /tmp
+            - name: knothole
+              mountPath: /var/lib/orchard
       volumes:
         - name: tmp
           emptyDir: {}
+        - name: knothole
+          persistentVolumeClaim:
+            claimName: {{ include "orchard.svcName" (dict "ctx" . "component" "trellis") }}-knothole

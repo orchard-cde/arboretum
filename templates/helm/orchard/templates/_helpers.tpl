@@ -54,4 +54,5 @@ error. Keep the required list in sync with `paths` in tests/negative.sh.
 {{- $_ := required "trellis.existingSecret is required" (dig "existingSecret" "" (default dict .Values.trellis)) -}}
 {{- $_ := required "fence.existingSecret is required" (dig "existingSecret" "" (default dict .Values.fence)) -}}
 {{- $_ := required "gateway.existingSecret is required" (dig "existingSecret" "" (default dict .Values.gateway)) -}}
+{{- $_ := required "trellis.knothole.storage is required" (dig "knothole" "storage" "" (default dict .Values.trellis)) -}}
 {{- end -}}

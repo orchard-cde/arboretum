@@ -147,7 +147,11 @@ Optional keys and their defaults: `*.replicas` (1), `trellis.port` (8080),
 `canopy.port` (3000), `fence.port` (7779), `gateway.port` (2222, SSH),
 `gateway.adminPort` (8081), `fence.clientId` (`orchard-ui`), `gateway.oauth2ClientId`
 (`orchard-gateway`), `fence.standaloneProfile` (`true`), `gateway.service.type`
-(`ClusterIP`), `ingress.className` (empty), `ingress.tls.secretName` (empty).
+(`ClusterIP`), `ingress.className` (empty), `ingress.tls.secretName` (empty),
+`trellis.knothole.storage` (`1Gi`, PVC for Trellis's knothole vault and master key),
+`trellis.knothole.storageClassName` (empty, default class), `trellis.podSecurityContext`
+(empty; set `fsGroup` when the StorageClass does not make the volume writable by the
+image's user).
 
 ```yaml
 trellis:

@@ -12,6 +12,10 @@ trellis:
   database:
     url: ""          # required; JDBC URL
     username: orchard
+  knothole:
+    storage: 1Gi
+    storageClassName: ""   # default StorageClass when empty
+  podSecurityContext: {}   # merged into the pod securityContext, e.g. fsGroup
 
 canopy:
   image:

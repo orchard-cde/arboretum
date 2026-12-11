@@ -221,6 +221,42 @@ t=$(dep_doc "$tmp/default.yaml" orchard-trellis)
 for p in readinessProbe livenessProbe; do probe trellis "$t" $p httpGet 8080 /actuator/health; done
 skr trellis "$t" SPRING_DATASOURCE_PASSWORD orchard-trellis-secrets
 
+# doc <rendered-file> <kind> <name>: prints the document of that kind and name.
+doc() {
+  awk -v wk="$2" -v want="$3" '
+    function flush() { if (kind == wk && name == want) printf "%s", buf; buf = ""; kind = ""; name = "" }
+    /^---/ { flush(); next }
+    { buf = buf $0 "\n" }
+    /^kind: / { kind = $2 }
+    /^  name: / && name == "" { name = $2 }
+    END { flush() }' "$1"
+}
+
+kvault=$(val "$(blk "$t" "- name: ORCHARD_KNOTHOLE_VAULT_PATH" 1)" value)
+if [ "$kvault" = /var/lib/orchard/knothole/vault ]; then echo "ok   trellis ORCHARD_KNOTHOLE_VAULT_PATH $kvault"; else echo "FAIL ORCHARD_KNOTHOLE_VAULT_PATH '$kvault'"; fail=1; fi
+kkey=$(val "$(blk "$t" "- name: ORCHARD_KNOTHOLE_MASTER_KEY_PATH" 1)" value)
+if [ "$kkey" = /var/lib/orchard/knothole/master.key ]; then echo "ok   trellis ORCHARD_KNOTHOLE_MASTER_KEY_PATH $kkey"; else echo "FAIL ORCHARD_KNOTHOLE_MASTER_KEY_PATH '$kkey'"; fail=1; fi
+km=$(blk "$t" "- name: knothole" 1)
+inb "trellis knothole mount" "$km" "mountPath: /var/lib/orchard"
+lacks "trellis knothole mount" "$km" "readOnly: true"
+if [ "$(val "$km" mountPath)" = "$(dirname "$(dirname "$kvault")")" ]; then echo "ok   trellis knothole mountPath is two levels above vault path"; else echo "FAIL trellis knothole mountPath != dirname(dirname(vault))"; fail=1; fi
+inb "trellis knothole volume" "$(blk "$t" "- name: knothole" 2)" "claimName: orchard-trellis-knothole"
+
+pvc=$(doc "$tmp/default.yaml" PersistentVolumeClaim orchard-trellis-knothole)
+inb "trellis pvc accessModes" "$(blk "$pvc" "accessModes:" 1)" "- ReadWriteOnce"
+inb "trellis pvc storage" "$(blk "$pvc" "requests:" 1)" "storage: 1Gi"
+lacks "trellis pvc default" "$pvc" "storageClassName"
+npvc=$(grep -c '^kind: PersistentVolumeClaim$' "$tmp/default.yaml" || true)
+if [ "$npvc" = 1 ]; then echo "ok   1 PersistentVolumeClaim"; else echo "FAIL PersistentVolumeClaim count $npvc"; fail=1; fi
+pvc=$(render --set trellis.knothole.storageClassName=fast | doc /dev/stdin PersistentVolumeClaim orchard-trellis-knothole)
+inb "trellis pvc storageClassName" "$pvc" "storageClassName: fast"
+pvc=$(render --set trellis.knothole.storage=5Gi | doc /dev/stdin PersistentVolumeClaim orchard-trellis-knothole)
+inb "trellis pvc storage override" "$(blk "$pvc" "requests:" 1)" "storage: 5Gi"
+lacks "trellis pod securityContext default" "$(blk "$t" "securityContext:" 1)" "fsGroup"
+tf=$(render --set trellis.podSecurityContext.fsGroup=1000 | dep_doc /dev/stdin orchard-trellis)
+inb "trellis pod securityContext fsGroup" "$(blk "$tf" "securityContext:" 1)" "fsGroup: 1000"
+inb "trellis pod securityContext fsGroup" "$(blk "$tf" "securityContext:" 1)" "runAsNonRoot: true"
+
 k=$(dep_doc "$tmp/default.yaml" orchard-canopy)
 for p in readinessProbe livenessProbe; do
   probe canopy "$k" $p httpGet 3000 /actuator/health
