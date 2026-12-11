@@ -219,7 +219,8 @@ you create it.
 Plain HTTP: with `ingress.tls.secretName` empty, no TLS block is rendered, the Ingress
 serves plain HTTP, and every public URL switches to `http://`: Fence's `FENCE_ISSUER`
 and `FENCE_REDIRECT_URI`, Canopy's `ORCHARD_FENCE_ISSUER_URI` and Trellis's issuer URI.
-Canopy's session cookie is not marked Secure. `NOTES.txt` prints a warning. Do not expose such a deployment beyond a trusted network.
+Canopy's session cookie is not marked Secure. `NOTES.txt` prints a warning. Do not expose
+such a deployment beyond a trusted network.
 
 The Ingress routes `/api` (prefix) to Trellis; `/auth/session` (exact) to Canopy;
 `/auth` (prefix) to Fence; and `/` to Canopy. The exact match is what keeps

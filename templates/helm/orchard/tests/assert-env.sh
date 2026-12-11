@@ -269,6 +269,8 @@ psc=$(render --set trellis.podSecurityContext.runAsNonRoot=false | dep_doc /dev/
 nr=$(printf '%s\n' "$psc" | grep -c 'runAsNonRoot:' || true)
 if [ "$nr" = 1 ]; then echo "ok   trellis pod securityContext one runAsNonRoot"; else echo "FAIL trellis pod securityContext runAsNonRoot count $nr"; fail=1; fi
 inb "trellis pod securityContext runAsNonRoot stays" "$psc" "runAsNonRoot: true"
+psc=$(render --set trellis.podSecurityContext=null | dep_doc /dev/stdin orchard-trellis | { d=$(cat); blk "$d" "securityContext:" 1; })
+inb "trellis pod securityContext null value" "$psc" "runAsNonRoot: true"
 inb "trellis strategy" "$(blk "$t" "strategy:" 1)" "type: Recreate"
 inb "trellis pvc keep" "$(blk "$(doc "$tmp/default.yaml" PersistentVolumeClaim orchard-trellis-knothole)" "annotations:" 1)" "helm.sh/resource-policy: keep"
 
