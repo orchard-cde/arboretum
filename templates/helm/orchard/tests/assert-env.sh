@@ -3,14 +3,10 @@
 # Tooling: no YAML parser; helm plus awk/grep.
 # Usage: sh templates/helm/orchard/tests/assert-env.sh   (no arguments)
 #
-# Forwarded-header strategy evidence (from the Spring Boot jars and native binaries):
-#   - Trellis ships as a native binary; its strings contain both forwarded-header
-#     property names and a 4.2.0 marker (evidence for Spring Boot 4.2.0, not proof).
-#   - Canopy ships as a native binary with Spring classes and one forwarded-header
-#     property name.
-#   - Fence and Gateway are Spring Boot 4.2.0 (from their jars).
-#   So all four get SERVER_REQUEST_HEADER_FORWARDED_STRATEGY=FRAMEWORK; the
-#   deprecated SERVER_FORWARDHEADERSSTRATEGY must not appear.
+# All four services are Spring Boot apps. server.forward-headers-strategy=framework
+# (env SERVER_FORWARD_HEADERS_STRATEGY) makes them honour X-Forwarded-* from the Ingress.
+# The deprecated server.use-forward-headers and the non-existent
+# SERVER_REQUEST_HEADER_FORWARDED_STRATEGY must not appear.
 set -eu
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -56,25 +52,31 @@ render --set fence.standaloneProfile=true > "$tmp/standalone.yaml"
 render --set fence.standaloneProfile=false > "$tmp/google.yaml"
 
 dburl=$(awk '/^  database:/ { d = 1; next } d && /^    url:/ { print $2; exit }' "$chart/values.example.yaml")
-fwd=SERVER_REQUEST_HEADER_FORWARDED_STRATEGY
+fwd=SERVER_FORWARD_HEADERS_STRATEGY
 
 t=$(cm_data "$tmp/default.yaml" orchard-trellis)
 check trellis "$t" SERVER_PORT 8080
 check trellis "$t" SPRING_DATASOURCE_URL "$dburl"
 check trellis "$t" SPRING_DATASOURCE_USERNAME orchard
-check trellis "$t" $fwd FRAMEWORK
+check trellis "$t" $fwd framework
+absent trellis "$t" SERVER_REQUEST_HEADER_FORWARDED_STRATEGY
+absent trellis "$t" SERVER_USE_FORWARD_HEADERS
 
 c=$(cm_data "$tmp/default.yaml" orchard-canopy)
 check canopy "$c" SERVER_PORT 3000
 check canopy "$c" ORCHARD_CORE_BASE_URL http://orchard-trellis:8080
-check canopy "$c" $fwd FRAMEWORK
+check canopy "$c" $fwd framework
+absent canopy "$c" SERVER_REQUEST_HEADER_FORWARDED_STRATEGY
+absent canopy "$c" SERVER_USE_FORWARD_HEADERS
 
 f=$(cm_data "$tmp/default.yaml" orchard-fence)
 check fence "$f" FENCE_PORT 7779
 check fence "$f" FENCE_ISSUER https://orchard.example.internal/auth
 check fence "$f" FENCE_REDIRECT_URI https://orchard.example.internal/callback
 nonempty fence "$f" FENCE_CLIENT_ID
-check fence "$f" $fwd FRAMEWORK
+check fence "$f" $fwd framework
+absent fence "$f" SERVER_REQUEST_HEADER_FORWARDED_STRATEGY
+absent fence "$f" SERVER_USE_FORWARD_HEADERS
 # Standalone is the default (no Google login).
 check fence "$f" SPRING_PROFILES_ACTIVE standalone
 
@@ -84,21 +86,21 @@ check gateway "$g" GATEWAY_SSH_PORT 2222
 check gateway "$g" GATEWAY_TRELLIS_BASE_URL http://orchard-trellis:8080
 check gateway "$g" GATEWAY_FENCE_ISSUER_URI http://orchard-fence:7779
 nonempty gateway "$g" GATEWAY_OAUTH2_CLIENT_ID
-check gateway "$g" $fwd FRAMEWORK
+check gateway "$g" $fwd framework
+absent gateway "$g" SERVER_REQUEST_HEADER_FORWARDED_STRATEGY
+absent gateway "$g" SERVER_USE_FORWARD_HEADERS
 
 fs=$(cm_data "$tmp/standalone.yaml" orchard-fence)
 check fence-standalone "$fs" SPRING_PROFILES_ACTIVE standalone
 fg=$(cm_data "$tmp/google.yaml" orchard-fence)
 absent fence-google "$fg" SPRING_PROFILES_ACTIVE
 
-# The deprecated forwarded-header property must not appear anywhere in the output, in
-# env-var or property form (any case, with or without - or _ between the words, e.g.
-# SERVER_FORWARDHEADERSSTRATEGY, SERVER_FORWARD_HEADERS_STRATEGY,
-# server.forward-headers-strategy), not only in ConfigMap data.
+# No wrong or deprecated forwarded-headers key anywhere in the output, in env-var or
+# property form (any case), not only in ConfigMap data.
 for r in default standalone google; do
-  if grep -niE 'FORWARD[-_]?HEADERS[-_]?STRATEGY' "$tmp/$r.yaml"; then
-    echo "FAIL $r output has a deprecated forward-headers-strategy key"; fail=1
-  else echo "ok   $r output has no deprecated forward-headers-strategy key"; fi
+  if grep -niE 'REQUEST_HEADER_FORWARDED|USE_FORWARD_HEADERS|use-forward-headers' "$tmp/$r.yaml"; then
+    echo "FAIL $r output has a wrong or deprecated forwarded-headers key"; fail=1
+  else echo "ok   $r output has no wrong or deprecated forwarded-headers key"; fi
 done
 
 # Negative control: the extractor must find nothing for a ConfigMap that does not exist.

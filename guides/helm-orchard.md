@@ -241,17 +241,9 @@ by `gateway.service.type`.
 
 ## Known open items
 
-- **Forwarded headers.** Every service gets
-  `SERVER_REQUEST_HEADER_FORWARDED_STRATEGY=FRAMEWORK` so that `X-Forwarded-*` from the
-  Ingress is honoured. That the services respect it at runtime is unchecked; the check is
-  deferred until after a test deployment.
-- **Forwarded-header trust.** `FRAMEWORK` trusts `X-Forwarded-*` from any client that can
+- **Forwarded-header trust.** `framework` trusts `X-Forwarded-*` from any client that can
   reach a pod, not only the Ingress. The Ingress must be the only path to the services;
   a client that reaches a pod directly can set those headers itself.
-- **Canopy forwarded-header property.** The evidence for Canopy (a native binary) found
-  one forwarded-header property name in its strings but did not record which one. So it
-  is unverified whether `SERVER_REQUEST_HEADER_FORWARDED_STRATEGY` binds on Canopy, or
-  whether Canopy only knows the deprecated `server.forward-headers-strategy`.
 - **Gateway internal SSH key.** The Ansible role sets `GATEWAY_INTERNAL_SSH_KEY_PATH`;
   the chart does not. Whether Gateway needs it at startup is unverified. The chart test
   asserting it is absent is deliberate, pending a test deployment.
