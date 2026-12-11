@@ -30,6 +30,9 @@ data:
   ORCHARD_CORE_BASE_URL: {{ include "orchard.trellisUrl" . | quote }}
   ORCHARD_FENCE_ISSUER_URI: {{ $issuer | quote }}
   ORCHARD_FENCE_CLIENT_ID: {{ .Values.fence.clientId | quote }}
+  {{- if .Values.ingress.tls.secretName }}
+  ORCHARD_SESSION_COOKIE_SECURE: "true"
+  {{- end }}
 ---
 apiVersion: v1
 kind: ConfigMap

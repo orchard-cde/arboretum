@@ -82,6 +82,8 @@ check canopy "$c" ORCHARD_FENCE_ISSUER_URI https://orchard.example.internal/auth
 check canopy "$c" ORCHARD_FENCE_CLIENT_ID orchard-ui
 cn=$(cm_data "$tmp/notls.yaml" orchard-canopy)
 check canopy-notls "$cn" ORCHARD_FENCE_ISSUER_URI http://orchard.example.internal/auth
+check canopy "$c" ORCHARD_SESSION_COOKIE_SECURE true
+absent canopy-notls "$cn" ORCHARD_SESSION_COOKIE_SECURE
 check canopy-clientid "$(cm_data "$tmp/clientid.yaml" orchard-canopy)" ORCHARD_FENCE_CLIENT_ID my-ui
 check fence-clientid "$(cm_data "$tmp/clientid.yaml" orchard-fence)" FENCE_CLIENT_ID my-ui
 
@@ -325,6 +327,17 @@ lacks gateway "$g" "INTERNAL_SSH"
 # Signing-key secret name: existing wins.
 fe=$(render --set fence.signingKey.existingSecret=my-jwk | dep_doc /dev/stdin orchard-fence)
 inb fence-existing-key "$(blk "$fe" "- name: signing-key" 2)" "secretName: my-jwk"
+
+# Pod template checksum/config rolls pods when the ConfigMaps change.
+sums=""
+for svc in trellis canopy fence gateway; do
+  cs=$(val "$(blk "$(dep_doc "$tmp/default.yaml" "orchard-$svc")" "annotations:" 1)" checksum/config)
+  if printf '%s\n' "$cs" | grep -Eq '^[0-9a-f]{64}$'; then echo "ok   $svc checksum/config"; else echo "FAIL $svc checksum/config '$cs'"; fail=1; fi
+  sums="$sums $cs"
+done
+if [ "$(printf '%s\n' $sums | sort -u | wc -l | tr -d ' ')" = 1 ]; then echo "ok   checksum/config identical across Deployments"; else echo "FAIL checksum/config differs across Deployments"; fail=1; fi
+cs2=$(val "$(blk "$(dep_doc "$tmp/clientid.yaml" orchard-canopy)" "annotations:" 1)" checksum/config)
+if [ -n "$cs2" ] && [ "$cs2" != "${sums# }" ] && [ "$cs2" != "$(printf '%s\n' $sums | head -1)" ]; then echo "ok   checksum/config changes with config"; else echo "FAIL checksum/config unchanged by fence.clientId"; fail=1; fi
 
 # Negative control: the extractor must find nothing for a nonexistent Deployment.
 n=$(dep_doc "$tmp/default.yaml" orchard-nonexistent)
