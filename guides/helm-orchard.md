@@ -93,7 +93,10 @@ runs Fence with the `standalone` Spring profile (`SPRING_PROFILES_ACTIVE=standal
 The chart cannot read the Google credentials inside the Secret, so it does not infer the
 profile; set it `false` when you supply real Google credentials. With real credentials, register
 `<scheme>://<ingress.host>/auth/login/oauth2/code/google` as the authorized redirect URI
-(Fence runs under the `/auth` context path).
+(Spring's default callback path under the `/auth` context path; not verified against
+Google). The Ansible template handles the prefix differently: its proxy strips `/auth/`
+and forwards `X-Forwarded-Prefix`, while the chart runs Fence under a servlet context
+path, so a Fence setting that depends on the prefix is configured differently in each.
 
 ## Fence signing key
 
@@ -172,8 +175,9 @@ permissions to every file on each mount, so Trellis exits on the next restart. S
 `fsGroup` before the first install: changing it later triggers the recursive ownership
 change once.
 
-`helm uninstall` leaves the knothole PVC in place (`helm.sh/resource-policy: keep`).
-Delete the PVC to discard the vault. Back up `master.key`
+`helm uninstall` leaves the knothole PVC in place (`helm.sh/resource-policy: keep`); a
+reinstall with the same release name and namespace adopts it, a different release name
+fails because the PVC already exists. Delete the PVC to discard the vault. Back up `master.key`
 (`/var/lib/orchard/knothole/master.key` in the Trellis pod): the vault is unreadable
 without it.
 
@@ -289,6 +293,13 @@ by `gateway.service.type`.
 - **Native Trellis ignores the auth toggle.** Orchard #282 item 3: the v0.7.0 native
   binary serves `/api` unauthenticated despite `ORCHARD_SECURITY_OAUTH2_ENABLED=true`;
   jar mode honours it.
+- **First browser sign-in can fail once.** Orchard #281: in standalone mode the first
+  authorization-code exchange of a new browser session fails; the second attempt
+  succeeds. Not exercised by the kind install (it ran the device flow).
+- **Gateway and the issuer.** Gateway v0.7.0 builds its token decoder from
+  `<GATEWAY_FENCE_ISSUER_URI>/oauth2/jwks` and validates no `iss` claim, so the
+  in-cluster URL works although it differs from `FENCE_ISSUER`. A Gateway release that
+  starts validating `iss` would need the public issuer instead.
 - **Issuer host must resolve in-cluster.** Canopy fetches
   `<scheme>://<ingress.host>/auth/.well-known/openid-configuration` at startup from
   inside the cluster; orchard-ui #191 adds a separate Fence base URL. Trellis and Gateway

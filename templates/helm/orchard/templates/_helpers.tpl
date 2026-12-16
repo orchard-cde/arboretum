@@ -39,7 +39,8 @@ app.kubernetes.io/component: {{ .component }}
 {{/*
 Fails the render when a required value is unset or malformed. Reads use dig so a
 null service or ingress map yields the required-value message, not a nil-pointer
-error. Keep the required list in sync with `paths` in tests/negative.sh.
+error. Keep the required list in sync with `paths` in tests/negative.sh; keys that have a
+default in values.yaml are covered by the --set cases there.
 */}}
 {{- define "orchard.validate" -}}
 {{- range $svc := list "trellis" "canopy" "fence" "gateway" -}}

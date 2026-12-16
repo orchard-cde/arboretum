@@ -10,7 +10,9 @@ tmp=$(mktemp -d "${TMPDIR:-/tmp}/orchard-neg.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 
 # Keep in sync with the required-value list in templates/_helpers.tpl
-# (define "orchard.validate"); the two lists must match.
+# (define "orchard.validate"). Keys with a default in values.yaml (trellis.knothole.storage,
+# trellis.replicas) are absent from values.example.yaml and are covered by the --set cases
+# after the loop instead.
 paths="
 trellis.image.repository trellis.image.tag
 canopy.image.repository canopy.image.tag

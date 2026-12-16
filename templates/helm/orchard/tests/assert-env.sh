@@ -124,7 +124,7 @@ absent fence-google "$fg" SPRING_PROFILES_ACTIVE
 # No wrong or deprecated forwarded-headers key anywhere in the output, in env-var or
 # property form (any case), not only in ConfigMap data.
 for r in default standalone google; do
-  if grep -niE 'REQUEST_HEADER_FORWARDED|USE_FORWARD_HEADERS|use-forward-headers' "$tmp/$r.yaml"; then
+  if grep -niE 'REQUEST_HEADER_FORWARDED|USE_FORWARD_HEADERS|use-forward-headers|FORWARDHEADERSSTRATEGY' "$tmp/$r.yaml"; then
     echo "FAIL $r output has a wrong or deprecated forwarded-headers key"; fail=1
   else echo "ok   $r output has no wrong or deprecated forwarded-headers key"; fi
 done
