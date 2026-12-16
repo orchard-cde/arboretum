@@ -10,7 +10,9 @@ tmp=$(mktemp -d "${TMPDIR:-/tmp}/orchard-neg.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 
 # Keep in sync with the required-value list in templates/_helpers.tpl
-# (define "orchard.validate"); the two lists must match.
+# (define "orchard.validate"). Keys with a default in values.yaml (trellis.knothole.storage,
+# trellis.replicas) are absent from values.example.yaml and are covered by the --set cases
+# after the loop instead.
 paths="
 trellis.image.repository trellis.image.tag
 canopy.image.repository canopy.image.tag
@@ -72,6 +74,22 @@ if helm template orchard "$chart" >/dev/null 2>&1; then
   echo "defaults: SUCCEEDED (expected failure)"; fail=1
 else
   echo "defaults: FAILED AS EXPECTED"
+fi
+
+if helm template orchard "$chart" -f "$chart/values.example.yaml" --set trellis.knothole.storage= >/dev/null 2>"$tmp/err"; then
+  echo "trellis.knothole.storage empty: SUCCEEDED (expected failure)"; fail=1
+elif ! grep -qF "trellis.knothole.storage is required" "$tmp/err"; then
+  echo "trellis.knothole.storage empty: failed for the WRONG reason: $(cat "$tmp/err")"; fail=1
+else
+  echo "trellis.knothole.storage empty: FAILED AS EXPECTED"
+fi
+
+if helm template orchard "$chart" -f "$chart/values.example.yaml" --set trellis.replicas=2 >/dev/null 2>"$tmp/err"; then
+  echo "trellis.replicas=2: SUCCEEDED (expected failure)"; fail=1
+elif ! grep -qF "trellis.replicas must be 1 (the knothole volume is ReadWriteOnce)" "$tmp/err"; then
+  echo "trellis.replicas=2: failed for the WRONG reason: $(cat "$tmp/err")"; fail=1
+else
+  echo "trellis.replicas=2: FAILED AS EXPECTED"
 fi
 
 exit "$fail"

@@ -1,5 +1,5 @@
-# Defaults. No secrets, no real hosts. Empty-string values are REQUIRED inputs:
-# rendering fails until they are set (see templates/validate.yaml).
+# Defaults. No secrets, no real hosts. Values marked "required" must be set;
+# rendering fails until they are (see templates/validate.yaml).
 # Image repositories and tags have no defaults by design.
 
 trellis:
@@ -12,6 +12,10 @@ trellis:
   database:
     url: ""          # required; JDBC URL
     username: orchard
+  knothole:
+    storage: 1Gi           # must not be empty
+    storageClassName: ""   # default StorageClass when empty
+  podSecurityContext: {}   # merged into the pod securityContext, e.g. fsGroup
 
 canopy:
   image:

@@ -3,14 +3,10 @@
 # Tooling: no YAML parser; helm plus awk/grep.
 # Usage: sh templates/helm/orchard/tests/assert-env.sh   (no arguments)
 #
-# Forwarded-header strategy evidence (from the Spring Boot jars and native binaries):
-#   - Trellis ships as a native binary; its strings contain both forwarded-header
-#     property names and a 4.2.0 marker (evidence for Spring Boot 4.2.0, not proof).
-#   - Canopy ships as a native binary with Spring classes and one forwarded-header
-#     property name.
-#   - Fence and Gateway are Spring Boot 4.2.0 (from their jars).
-#   So all four get SERVER_REQUEST_HEADER_FORWARDED_STRATEGY=FRAMEWORK; the
-#   deprecated SERVER_FORWARDHEADERSSTRATEGY must not appear.
+# All four services are Spring Boot apps. server.forward-headers-strategy=framework
+# (env SERVER_FORWARD_HEADERS_STRATEGY) makes them honour X-Forwarded-* from the Ingress.
+# The deprecated server.use-forward-headers and the non-existent
+# SERVER_REQUEST_HEADER_FORWARDED_STRATEGY must not appear.
 set -eu
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -54,51 +50,83 @@ trap 'rm -rf "$tmp"' EXIT
 render > "$tmp/default.yaml"
 render --set fence.standaloneProfile=true > "$tmp/standalone.yaml"
 render --set fence.standaloneProfile=false > "$tmp/google.yaml"
+render --set ingress.tls.secretName= > "$tmp/notls.yaml"
+render --set fence.port=7000 > "$tmp/fport.yaml"
+render --set fence.clientId=my-ui > "$tmp/clientid.yaml"
 
 dburl=$(awk '/^  database:/ { d = 1; next } d && /^    url:/ { print $2; exit }' "$chart/values.example.yaml")
-fwd=SERVER_REQUEST_HEADER_FORWARDED_STRATEGY
+fwd=SERVER_FORWARD_HEADERS_STRATEGY
 
 t=$(cm_data "$tmp/default.yaml" orchard-trellis)
 check trellis "$t" SERVER_PORT 8080
 check trellis "$t" SPRING_DATASOURCE_URL "$dburl"
 check trellis "$t" SPRING_DATASOURCE_USERNAME orchard
-check trellis "$t" $fwd FRAMEWORK
+check trellis "$t" $fwd framework
+absent trellis "$t" SERVER_REQUEST_HEADER_FORWARDED_STRATEGY
+absent trellis "$t" SERVER_USE_FORWARD_HEADERS
+check trellis "$t" ORCHARD_SECURITY_OAUTH2_ENABLED true
+check trellis "$t" SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI https://orchard.example.internal/auth
+check trellis "$t" SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI http://orchard-fence:7779/auth/oauth2/jwks
+tp=$(cm_data "$tmp/fport.yaml" orchard-trellis)
+check trellis-fport "$tp" SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI http://orchard-fence:7000/auth/oauth2/jwks
+tn=$(cm_data "$tmp/notls.yaml" orchard-trellis)
+check trellis-notls "$tn" SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI http://orchard.example.internal/auth
 
 c=$(cm_data "$tmp/default.yaml" orchard-canopy)
 check canopy "$c" SERVER_PORT 3000
 check canopy "$c" ORCHARD_CORE_BASE_URL http://orchard-trellis:8080
-check canopy "$c" $fwd FRAMEWORK
+check canopy "$c" $fwd framework
+absent canopy "$c" SERVER_REQUEST_HEADER_FORWARDED_STRATEGY
+absent canopy "$c" SERVER_USE_FORWARD_HEADERS
+check canopy "$c" ORCHARD_FENCE_ISSUER_URI https://orchard.example.internal/auth
+check canopy "$c" ORCHARD_FENCE_CLIENT_ID orchard-ui
+cn=$(cm_data "$tmp/notls.yaml" orchard-canopy)
+check canopy-notls "$cn" ORCHARD_FENCE_ISSUER_URI http://orchard.example.internal/auth
+check canopy "$c" ORCHARD_SESSION_COOKIE_SECURE true
+absent canopy-notls "$cn" ORCHARD_SESSION_COOKIE_SECURE
+check canopy-clientid "$(cm_data "$tmp/clientid.yaml" orchard-canopy)" ORCHARD_FENCE_CLIENT_ID my-ui
+check fence-clientid "$(cm_data "$tmp/clientid.yaml" orchard-fence)" FENCE_CLIENT_ID my-ui
 
 f=$(cm_data "$tmp/default.yaml" orchard-fence)
 check fence "$f" FENCE_PORT 7779
 check fence "$f" FENCE_ISSUER https://orchard.example.internal/auth
-check fence "$f" FENCE_REDIRECT_URI https://orchard.example.internal/callback
+check fence "$f" FENCE_REDIRECT_URI https://orchard.example.internal/login/oauth2/code/fence
+check fence "$f" SERVER_SERVLET_CONTEXT_PATH /auth
 nonempty fence "$f" FENCE_CLIENT_ID
-check fence "$f" $fwd FRAMEWORK
+check fence "$f" $fwd framework
+absent fence "$f" SERVER_REQUEST_HEADER_FORWARDED_STRATEGY
+absent fence "$f" SERVER_USE_FORWARD_HEADERS
 # Standalone is the default (no Google login).
 check fence "$f" SPRING_PROFILES_ACTIVE standalone
+
+fn=$(cm_data "$tmp/notls.yaml" orchard-fence)
+check fence-notls "$fn" FENCE_ISSUER http://orchard.example.internal/auth
+check fence-notls "$fn" FENCE_REDIRECT_URI http://orchard.example.internal/login/oauth2/code/fence
 
 g=$(cm_data "$tmp/default.yaml" orchard-gateway)
 check gateway "$g" SERVER_PORT 8081
 check gateway "$g" GATEWAY_SSH_PORT 2222
 check gateway "$g" GATEWAY_TRELLIS_BASE_URL http://orchard-trellis:8080
-check gateway "$g" GATEWAY_FENCE_ISSUER_URI http://orchard-fence:7779
+check gateway "$g" GATEWAY_FENCE_ISSUER_URI http://orchard-fence:7779/auth
 nonempty gateway "$g" GATEWAY_OAUTH2_CLIENT_ID
-check gateway "$g" $fwd FRAMEWORK
+check gateway "$g" $fwd framework
+absent gateway "$g" SERVER_REQUEST_HEADER_FORWARDED_STRATEGY
+absent gateway "$g" SERVER_USE_FORWARD_HEADERS
+
+gp=$(cm_data "$tmp/fport.yaml" orchard-gateway)
+check gateway-fport "$gp" GATEWAY_FENCE_ISSUER_URI http://orchard-fence:7000/auth
 
 fs=$(cm_data "$tmp/standalone.yaml" orchard-fence)
 check fence-standalone "$fs" SPRING_PROFILES_ACTIVE standalone
 fg=$(cm_data "$tmp/google.yaml" orchard-fence)
 absent fence-google "$fg" SPRING_PROFILES_ACTIVE
 
-# The deprecated forwarded-header property must not appear anywhere in the output, in
-# env-var or property form (any case, with or without - or _ between the words, e.g.
-# SERVER_FORWARDHEADERSSTRATEGY, SERVER_FORWARD_HEADERS_STRATEGY,
-# server.forward-headers-strategy), not only in ConfigMap data.
+# No wrong or deprecated forwarded-headers key anywhere in the output, in env-var or
+# property form (any case), not only in ConfigMap data.
 for r in default standalone google; do
-  if grep -niE 'FORWARD[-_]?HEADERS[-_]?STRATEGY' "$tmp/$r.yaml"; then
-    echo "FAIL $r output has a deprecated forward-headers-strategy key"; fail=1
-  else echo "ok   $r output has no deprecated forward-headers-strategy key"; fi
+  if grep -niE 'REQUEST_HEADER_FORWARDED|USE_FORWARD_HEADERS|use-forward-headers|FORWARDHEADERSSTRATEGY' "$tmp/$r.yaml"; then
+    echo "FAIL $r output has a wrong or deprecated forwarded-headers key"; fail=1
+  else echo "ok   $r output has no wrong or deprecated forwarded-headers key"; fi
 done
 
 # Negative control: the extractor must find nothing for a ConfigMap that does not exist.
@@ -183,8 +211,8 @@ done
 if grep -n 'secretRef:' "$tmp/default.yaml"; then echo "FAIL output has an envFrom secretRef"; fail=1; else echo "ok   no envFrom secretRef in output"; fi
 
 # replicas follows the value
-r=$(render --set trellis.replicas=3 | dep_doc /dev/stdin orchard-trellis)
-if printf '%s\n' "$r" | grep -qx '  replicas: 3'; then echo "ok   trellis replicas 3"; else echo "FAIL trellis replicas value"; fail=1; fi
+r=$(render --set canopy.replicas=3 | dep_doc /dev/stdin orchard-canopy)
+if printf '%s\n' "$r" | grep -qx '  replicas: 3'; then echo "ok   canopy replicas 3"; else echo "FAIL canopy replicas value"; fail=1; fi
 
 # No host-level access anywhere in the output.
 for w in hostNetwork hostPath hostPort hostPID hostIPC; do
@@ -195,10 +223,61 @@ t=$(dep_doc "$tmp/default.yaml" orchard-trellis)
 for p in readinessProbe livenessProbe; do probe trellis "$t" $p httpGet 8080 /actuator/health; done
 skr trellis "$t" SPRING_DATASOURCE_PASSWORD orchard-trellis-secrets
 
+# doc <rendered-file> <kind> <name>: prints the document of that kind and name.
+doc() {
+  awk -v wk="$2" -v want="$3" '
+    function flush() { if (kind == wk && name == want) printf "%s", buf; buf = ""; kind = ""; name = "" }
+    /^---/ { flush(); next }
+    { buf = buf $0 "\n" }
+    /^kind: / { kind = $2 }
+    /^  name: / && name == "" { name = $2 }
+    END { flush() }' "$1"
+}
+
+kvault=$(val "$(blk "$t" "- name: ORCHARD_KNOTHOLE_VAULT_PATH" 1)" value)
+if [ "$kvault" = /var/lib/orchard/knothole/vault ]; then echo "ok   trellis ORCHARD_KNOTHOLE_VAULT_PATH $kvault"; else echo "FAIL ORCHARD_KNOTHOLE_VAULT_PATH '$kvault'"; fail=1; fi
+kkey=$(val "$(blk "$t" "- name: ORCHARD_KNOTHOLE_MASTER_KEY_PATH" 1)" value)
+if [ "$kkey" = /var/lib/orchard/knothole/master.key ]; then echo "ok   trellis ORCHARD_KNOTHOLE_MASTER_KEY_PATH $kkey"; else echo "FAIL ORCHARD_KNOTHOLE_MASTER_KEY_PATH '$kkey'"; fail=1; fi
+km=$(blk "$t" "- name: knothole" 1)
+inb "trellis knothole mount" "$km" "mountPath: /var/lib/orchard"
+lacks "trellis knothole mount" "$km" "readOnly: true"
+if [ "$(val "$km" mountPath)" = "$(dirname "$(dirname "$kvault")")" ]; then echo "ok   trellis knothole mountPath is two levels above vault path"; else echo "FAIL trellis knothole mountPath != dirname(dirname(vault))"; fail=1; fi
+inb "trellis knothole volume" "$(blk "$t" "- name: knothole" 2)" "claimName: orchard-trellis-knothole"
+
+pvc=$(doc "$tmp/default.yaml" PersistentVolumeClaim orchard-trellis-knothole)
+inb "trellis pvc accessModes" "$(blk "$pvc" "accessModes:" 1)" "- ReadWriteOnce"
+inb "trellis pvc storage" "$(blk "$pvc" "requests:" 1)" "storage: 1Gi"
+lacks "trellis pvc default" "$pvc" "storageClassName"
+npvc=$(grep -c '^kind: PersistentVolumeClaim$' "$tmp/default.yaml" || true)
+if [ "$npvc" = 1 ]; then echo "ok   1 PersistentVolumeClaim"; else echo "FAIL PersistentVolumeClaim count $npvc"; fail=1; fi
+pvc=$(render --set trellis.knothole.storageClassName=fast | doc /dev/stdin PersistentVolumeClaim orchard-trellis-knothole)
+inb "trellis pvc storageClassName" "$pvc" "storageClassName: fast"
+pvc=$(render --set trellis.knothole.storage=5Gi | doc /dev/stdin PersistentVolumeClaim orchard-trellis-knothole)
+inb "trellis pvc storage override" "$(blk "$pvc" "requests:" 1)" "storage: 5Gi"
+psc=$(blk "$t" "securityContext:" 1)
+inb "trellis pod securityContext default" "$psc" "runAsNonRoot: true"
+lacks "trellis pod securityContext default" "$psc" "fsGroup"
+lacks "trellis pod securityContext default" "$psc" "fsGroupChangePolicy"
+psc=$(render --set trellis.podSecurityContext.fsGroup=1000 | dep_doc /dev/stdin orchard-trellis | { d=$(cat); blk "$d" "securityContext:" 1; })
+inb "trellis pod securityContext fsGroup" "$psc" "fsGroup: 1000"
+inb "trellis pod securityContext fsGroup" "$psc" "fsGroupChangePolicy: OnRootMismatch"
+inb "trellis pod securityContext fsGroup" "$psc" "runAsNonRoot: true"
+psc=$(render --set trellis.podSecurityContext.fsGroup=1000 --set trellis.podSecurityContext.fsGroupChangePolicy=Always | dep_doc /dev/stdin orchard-trellis | { d=$(cat); blk "$d" "securityContext:" 1; })
+inb "trellis pod securityContext explicit policy" "$psc" "fsGroupChangePolicy: Always"
+lacks "trellis pod securityContext explicit policy" "$psc" "OnRootMismatch"
+psc=$(render --set trellis.podSecurityContext.runAsNonRoot=false | dep_doc /dev/stdin orchard-trellis | { d=$(cat); blk "$d" "securityContext:" 1; })
+nr=$(printf '%s\n' "$psc" | grep -c 'runAsNonRoot:' || true)
+if [ "$nr" = 1 ]; then echo "ok   trellis pod securityContext one runAsNonRoot"; else echo "FAIL trellis pod securityContext runAsNonRoot count $nr"; fail=1; fi
+inb "trellis pod securityContext runAsNonRoot stays" "$psc" "runAsNonRoot: true"
+psc=$(render --set trellis.podSecurityContext=null | dep_doc /dev/stdin orchard-trellis | { d=$(cat); blk "$d" "securityContext:" 1; })
+inb "trellis pod securityContext null value" "$psc" "runAsNonRoot: true"
+inb "trellis strategy" "$(blk "$t" "strategy:" 1)" "type: Recreate"
+inb "trellis pvc keep" "$(blk "$(doc "$tmp/default.yaml" PersistentVolumeClaim orchard-trellis-knothole)" "annotations:" 1)" "helm.sh/resource-policy: keep"
+
 k=$(dep_doc "$tmp/default.yaml" orchard-canopy)
 for p in readinessProbe livenessProbe; do
-  probe canopy "$k" $p tcpSocket 3000
-  if [ -n "$(blk "$(blk "$k" "$p:" 1)" "httpGet:" 1)" ]; then echo "FAIL canopy $p uses httpGet"; fail=1; fi
+  probe canopy "$k" $p httpGet 3000 /actuator/health
+  if [ -n "$(blk "$(blk "$k" "$p:" 1)" "tcpSocket:" 1)" ]; then echo "FAIL canopy $p uses tcpSocket"; fail=1; fi
 done
 lacks canopy "$k" "secretRef"
 lacks canopy "$k" "secretName"
@@ -207,7 +286,7 @@ lacks canopy "$k" "orchard-fence-secrets"
 lacks canopy "$k" "orchard-gateway-secrets"
 
 f=$(dep_doc "$tmp/default.yaml" orchard-fence)
-for p in readinessProbe livenessProbe; do probe fence "$f" $p httpGet 7779 /actuator/health; done
+for p in readinessProbe livenessProbe; do probe fence "$f" $p httpGet 7779 /auth/actuator/health; done
 for key in FENCE_CLIENT_SECRET FENCE_GATEWAY_CLIENT_SECRET GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET; do
   skr fence "$f" "$key" orchard-fence-secrets
 done
@@ -250,6 +329,17 @@ lacks gateway "$g" "INTERNAL_SSH"
 # Signing-key secret name: existing wins.
 fe=$(render --set fence.signingKey.existingSecret=my-jwk | dep_doc /dev/stdin orchard-fence)
 inb fence-existing-key "$(blk "$fe" "- name: signing-key" 2)" "secretName: my-jwk"
+
+# Pod template checksum/config rolls pods when the ConfigMaps change.
+sums=""
+for svc in trellis canopy fence gateway; do
+  cs=$(val "$(blk "$(dep_doc "$tmp/default.yaml" "orchard-$svc")" "annotations:" 1)" checksum/config)
+  if printf '%s\n' "$cs" | grep -Eq '^[0-9a-f]{64}$'; then echo "ok   $svc checksum/config"; else echo "FAIL $svc checksum/config '$cs'"; fail=1; fi
+  sums="$sums $cs"
+done
+if [ "$(printf '%s\n' $sums | sort -u | wc -l | tr -d ' ')" = 1 ]; then echo "ok   checksum/config identical across Deployments"; else echo "FAIL checksum/config differs across Deployments"; fail=1; fi
+cs2=$(val "$(blk "$(dep_doc "$tmp/clientid.yaml" orchard-canopy)" "annotations:" 1)" checksum/config)
+if [ -n "$cs2" ] && [ "$cs2" != "${sums# }" ] && [ "$cs2" != "$(printf '%s\n' $sums | head -1)" ]; then echo "ok   checksum/config changes with config"; else echo "FAIL checksum/config unchanged by fence.clientId"; fail=1; fi
 
 # Negative control: the extractor must find nothing for a nonexistent Deployment.
 n=$(dep_doc "$tmp/default.yaml" orchard-nonexistent)

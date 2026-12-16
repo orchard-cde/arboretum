@@ -5,13 +5,19 @@ cluster with the chart at [`templates/helm/orchard/`](../templates/helm/orchard/
 
 ## Status
 
-- **The chart cannot be deployed end to end yet.** Orchard does not publish registry
-  images, and the chart manages none: `image.repository` and `image.tag` are required
-  inputs for all four services, with no defaults. The chart is verified by rendering and
-  assertions only (`sh templates/helm/orchard/tests/run-all.sh`), which does not show
-  that Orchard starts on Kubernetes.
-- The chart runs the control plane only. No nursery or seedling provider is configured;
-  whether Trellis starts cleanly without one is unverified.
+- **Orchard publishes no registry images**, and the chart manages none:
+  `image.repository` and `image.tag` are required inputs for all four services, with no
+  defaults. The chart was installed once into a kind cluster with locally built v0.7.0
+  images; the OIDC discovery, authorize redirect, device flow, Trellis token validation
+  and Canopy session endpoint were verified through the Ingress. TLS, the signing-key
+  generator Job, native Trellis, Gateway SSH and groves were not. Beyond that install the
+  chart is verified by rendering and assertions only
+  (`sh templates/helm/orchard/tests/run-all.sh`). See Known open items for the limits.
+- The chart runs the control plane only and configures no provider. A v0.7.0 native
+  Trellis image exits at startup in a pod (its QEMU startup runner is compiled in and
+  cannot be disabled). A v0.7.0 jar-mode image starts with
+  `ORCHARD_NURSERY_PROVIDER=container` supplied by the image. Orchard `main` after
+  PR #351 removes both limits.
 - Every image reference in this guide is a placeholder (`registry.example.com/...`).
 
 ## Prerequisites
@@ -66,15 +72,16 @@ GATEWAY_SECRET=$(openssl rand -hex 32)
 printf 'SPRING_DATASOURCE_PASSWORD=%s\n' 'REPLACE_WITH_DB_PASSWORD' > trellis.env
 printf 'FENCE_CLIENT_SECRET=%s\nFENCE_GATEWAY_CLIENT_SECRET=%s\nGOOGLE_CLIENT_ID=\nGOOGLE_CLIENT_SECRET=\n' \
   "$(openssl rand -hex 32)" "$GATEWAY_SECRET" > fence.env
-printf 'GATEWAY_OAUTH2_CLIENT_SECRET=%s\n' "$GATEWAY_SECRET" > gateway.env
+printf '%s' "$GATEWAY_SECRET" > gateway.secret
 ssh-keygen -t ed25519 -N '' -C '' -f gateway-host-key
 
 kubectl -n orchard create secret generic orchard-trellis-secrets --from-env-file=trellis.env
 kubectl -n orchard create secret generic orchard-fence-secrets --from-env-file=fence.env
 kubectl -n orchard create secret generic orchard-gateway-secrets \
-  --from-env-file=gateway.env --from-file=gateway-host-key=gateway-host-key
+  --from-file=GATEWAY_OAUTH2_CLIENT_SECRET=gateway.secret \
+  --from-file=gateway-host-key=gateway-host-key
 
-rm -f trellis.env fence.env gateway.env gateway-host-key gateway-host-key.pub
+rm -f trellis.env fence.env gateway.secret gateway-host-key gateway-host-key.pub
 ```
 
 The Gateway host key format is whatever the Gateway image expects; the `ssh-keygen`
@@ -84,7 +91,12 @@ cannot authenticate to Fence.
 Fence's Google login is optional. `fence.standaloneProfile` defaults to `true`, which
 runs Fence with the `standalone` Spring profile (`SPRING_PROFILES_ACTIVE=standalone`).
 The chart cannot read the Google credentials inside the Secret, so it does not infer the
-profile; set it `false` when you supply real Google credentials.
+profile; set it `false` when you supply real Google credentials. With real credentials, register
+`<scheme>://<ingress.host>/auth/login/oauth2/code/google` as the authorized redirect URI
+(Spring's default callback path under the `/auth` context path; not verified against
+Google). The Ansible template handles the prefix differently: its proxy strips `/auth/`
+and forwards `X-Forwarded-Prefix`, while the chart runs Fence under a servlet context
+path, so a Fence setting that depends on the prefix is configured differently in each.
 
 ## Fence signing key
 
@@ -143,11 +155,31 @@ every value. These keys are required; the render fails without them:
 | `ingress.host` | hostname served by the Ingress |
 | `fence.signingKey.generator.image.*` | only when `fence.signingKey.existingSecret` is empty |
 
-Optional keys and their defaults: `*.replicas` (1), `trellis.port` (8080),
+Optional keys and their defaults: `canopy.replicas`, `fence.replicas` and
+`gateway.replicas` (1 each; `trellis.replicas` is fixed at 1 and the render fails
+otherwise), `trellis.port` (8080),
 `canopy.port` (3000), `fence.port` (7779), `gateway.port` (2222, SSH),
 `gateway.adminPort` (8081), `fence.clientId` (`orchard-ui`), `gateway.oauth2ClientId`
 (`orchard-gateway`), `fence.standaloneProfile` (`true`), `gateway.service.type`
-(`ClusterIP`), `ingress.className` (empty), `ingress.tls.secretName` (empty).
+(`ClusterIP`), `ingress.className` (empty), `ingress.tls.secretName` (empty),
+`trellis.knothole.storage` (`1Gi`, PVC for Trellis's knothole vault and master key),
+`trellis.knothole.storageClassName` (empty, default class), `trellis.podSecurityContext`
+(empty; set `fsGroup` when the StorageClass does not make the volume writable by the
+image's user). Every service gets `SERVER_FORWARD_HEADERS_STRATEGY=framework`, so
+`X-Forwarded-*` headers from the Ingress are honoured.
+
+With `fsGroup` set, the chart also sets `fsGroupChangePolicy: OnRootMismatch` unless you
+set the policy yourself. Trellis requires its vault directory to be exactly `rwx------`
+and `master.key` exactly `rw-------`; kubelet's default policy, `Always`, adds group
+permissions to every file on each mount, so Trellis exits on the next restart. Set
+`fsGroup` before the first install: changing it later triggers the recursive ownership
+change once.
+
+`helm uninstall` leaves the knothole PVC in place (`helm.sh/resource-policy: keep`); a
+reinstall with the same release name and namespace adopts it, a different release name
+fails because the PVC already exists. Delete the PVC to discard the vault. Back up `master.key`
+(`/var/lib/orchard/knothole/master.key` in the Trellis pod): the vault is unreadable
+without it.
 
 ```yaml
 trellis:
@@ -189,8 +221,10 @@ about them. `ingress.tls.secretName` names an existing TLS Secret for `ingress.h
 you create it.
 
 Plain HTTP: with `ingress.tls.secretName` empty, no TLS block is rendered, the Ingress
-serves plain HTTP, and Fence's `FENCE_ISSUER` and `FENCE_REDIRECT_URI` use `http://`.
-`NOTES.txt` prints a warning. Do not expose such a deployment beyond a trusted network.
+serves plain HTTP, and every public URL switches to `http://`: Fence's `FENCE_ISSUER`
+and `FENCE_REDIRECT_URI`, Canopy's `ORCHARD_FENCE_ISSUER_URI` and Trellis's issuer URI.
+Canopy's session cookie is not marked Secure. `NOTES.txt` prints a warning. Do not expose
+such a deployment beyond a trusted network.
 
 The Ingress routes `/api` (prefix) to Trellis; `/auth/session` (exact) to Canopy;
 `/auth` (prefix) to Fence; and `/` to Canopy. The exact match is what keeps
@@ -208,6 +242,9 @@ helm upgrade --install orchard templates/helm/orchard \
 The release name sets resource names: with `orchard` they are `orchard-trellis`,
 `orchard-canopy`, `orchard-fence` and `orchard-gateway`. A release name that does not
 contain `orchard` yields `<release>-orchard-<service>`.
+
+Trellis restarts with a short outage on `helm upgrade`: its Deployment uses the
+`Recreate` strategy because the knothole volume is ReadWriteOnce.
 
 On a Rancher-managed cluster the same commands apply: point `kubectl` and Helm at that
 cluster's kubeconfig, or pass `--kubeconfig` and `--kube-context`.
@@ -227,7 +264,7 @@ kubectl -n orchard port-forward svc/orchard-trellis 8080:8080
 curl -fsS http://localhost:8080/actuator/health
 
 kubectl -n orchard port-forward svc/orchard-fence 7779:7779
-curl -fsS http://localhost:7779/actuator/health
+curl -fsS http://localhost:7779/auth/actuator/health
 
 kubectl -n orchard port-forward deploy/orchard-gateway 8081:8081
 curl -fsS http://localhost:8081/actuator/health
@@ -241,29 +278,39 @@ by `gateway.service.type`.
 
 ## Known open items
 
-- **Forwarded headers.** Every service gets
-  `SERVER_REQUEST_HEADER_FORWARDED_STRATEGY=FRAMEWORK` so that `X-Forwarded-*` from the
-  Ingress is honoured. That the services respect it at runtime is unchecked; the check is
-  deferred until after a test deployment.
-- **Forwarded-header trust.** `FRAMEWORK` trusts `X-Forwarded-*` from any client that can
+- **Forwarded-header trust.** `framework` trusts `X-Forwarded-*` from any client that can
   reach a pod, not only the Ingress. The Ingress must be the only path to the services;
   a client that reaches a pod directly can set those headers itself.
-- **Canopy forwarded-header property.** The evidence for Canopy (a native binary) found
-  one forwarded-header property name in its strings but did not record which one. So it
-  is unverified whether `SERVER_REQUEST_HEADER_FORWARDED_STRATEGY` binds on Canopy, or
-  whether Canopy only knows the deprecated `server.forward-headers-strategy`.
 - **Gateway internal SSH key.** The Ansible role sets `GATEWAY_INTERNAL_SSH_KEY_PATH`;
   the chart does not. Whether Gateway needs it at startup is unverified. The chart test
   asserting it is absent is deliberate, pending a test deployment.
-- **Fence issuer.** `FENCE_ISSUER` is `<scheme>://<ingress.host>/auth`, while Gateway's
-  `GATEWAY_FENCE_ISSUER_URI` is Fence's in-cluster Service URL (`http://...`). If Gateway
-  validates the token `iss` claim against its issuer URI, the two differ. Not yet
-  examined; parked for the first test deployment.
+- **`/api` bypasses the Canopy BFF.** The Ingress cannot split on the `Authorization`
+  header, so browser calls to `/api` reach Trellis directly. With a jar-mode v0.7.0
+  Trellis (auth enforced), those same-origin calls carry only Canopy's session cookie, so
+  every UI data call after sign-in gets 401 and the UI shows no data. With a native
+  v0.7.0 Trellis (auth ignored, orchard #282 item 3), `/api` is served unauthenticated on
+  the public Ingress.
+- **Native Trellis ignores the auth toggle.** Orchard #282 item 3: the v0.7.0 native
+  binary serves `/api` unauthenticated despite `ORCHARD_SECURITY_OAUTH2_ENABLED=true`;
+  jar mode honours it.
+- **First browser sign-in can fail once.** Orchard #281: in standalone mode the first
+  authorization-code exchange of a new browser session fails; the second attempt
+  succeeds. Not exercised by the kind install (it ran the device flow).
+- **Gateway and the issuer.** Gateway v0.7.0 builds its token decoder from
+  `<GATEWAY_FENCE_ISSUER_URI>/oauth2/jwks` and validates no `iss` claim, so the
+  in-cluster URL works although it differs from `FENCE_ISSUER`. A Gateway release that
+  starts validating `iss` would need the public issuer instead.
+- **Issuer host must resolve in-cluster.** Canopy fetches
+  `<scheme>://<ingress.host>/auth/.well-known/openid-configuration` at startup from
+  inside the cluster; orchard-ui #191 adds a separate Fence base URL. Trellis and Gateway
+  use the in-cluster Service. Remedies: a CoreDNS hosts entry or rewrite mapping
+  `ingress.host` to the ingress controller's Service, or pod `hostAliases` (not exposed
+  by the chart). With TLS, Canopy's image must trust the certificate: use a publicly
+  trusted certificate, or add the CA to its truststore. Canopy crash-loops until Fence
+  answers that request (seen on upgrade; it recovers by itself).
 - **Writable paths.** Every container has a read-only root filesystem; only `/tmp` (an
-  `emptyDir`) is writable, plus the read-only Secret mounts. Whether the real images need
-  other writable paths is unknown until they run.
+  `emptyDir`) is writable everywhere, plus the Trellis knothole PVC at `/var/lib/orchard`.
+  The generator Job has no writable path.
 - **Secret file modes.** Mounted Secret files are mode `0444`; a service that insists on
   stricter key-file permissions, such as an SSH host key, may reject them.
-- **Canopy health path.** Canopy is probed with a TCP socket check, a weaker signal than
-  an HTTP health endpoint, because its health path is unverified.
 - **Images.** None are published; the generator image is the owner's to supply.

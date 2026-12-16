@@ -12,6 +12,8 @@ spec:
       {{- include "orchard.selectorLabels" (dict "ctx" . "component" "canopy") | nindent 6 }}
   template:
     metadata:
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
       labels:
         {{- include "orchard.selectorLabels" (dict "ctx" . "component" "canopy") | nindent 8 }}
     spec:
@@ -30,10 +32,12 @@ spec:
             - name: http
               containerPort: {{ .Values.canopy.port }}
           readinessProbe:
-            tcpSocket:
+            httpGet:
+              path: /actuator/health
               port: {{ .Values.canopy.port }}
           livenessProbe:
-            tcpSocket:
+            httpGet:
+              path: /actuator/health
               port: {{ .Values.canopy.port }}
             initialDelaySeconds: 15
           securityContext:

@@ -12,6 +12,8 @@ spec:
       {{- include "orchard.selectorLabels" (dict "ctx" . "component" "fence") | nindent 6 }}
   template:
     metadata:
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
       labels:
         {{- include "orchard.selectorLabels" (dict "ctx" . "component" "fence") | nindent 8 }}
     spec:
@@ -56,11 +58,11 @@ spec:
               containerPort: {{ .Values.fence.port }}
           readinessProbe:
             httpGet:
-              path: /actuator/health
+              path: /auth/actuator/health
               port: {{ .Values.fence.port }}
           livenessProbe:
             httpGet:
-              path: /actuator/health
+              path: /auth/actuator/health
               port: {{ .Values.fence.port }}
             initialDelaySeconds: 30
           securityContext:

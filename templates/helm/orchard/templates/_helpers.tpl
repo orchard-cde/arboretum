@@ -39,12 +39,16 @@ app.kubernetes.io/component: {{ .component }}
 {{/*
 Fails the render when a required value is unset or malformed. Reads use dig so a
 null service or ingress map yields the required-value message, not a nil-pointer
-error. Keep the required list in sync with `paths` in tests/negative.sh.
+error. Keep the required list in sync with `paths` in tests/negative.sh; keys that have a
+default in values.yaml are covered by the --set cases there.
 */}}
 {{- define "orchard.validate" -}}
 {{- range $svc := list "trellis" "canopy" "fence" "gateway" -}}
 {{- $_ := required (printf "%s.image.repository is required" $svc) (dig "image" "repository" "" (default dict (index $.Values $svc))) -}}
 {{- $_ := required (printf "%s.image.tag is required" $svc) (dig "image" "tag" "" (default dict (index $.Values $svc))) -}}
+{{- end -}}
+{{- if ne (int .Values.trellis.replicas) 1 -}}
+{{- fail "trellis.replicas must be 1 (the knothole volume is ReadWriteOnce)" -}}
 {{- end -}}
 {{- $url := required "trellis.database.url is required" (dig "database" "url" "" (default dict .Values.trellis)) -}}
 {{- if not (hasPrefix "jdbc:postgresql://" $url) -}}
@@ -54,4 +58,5 @@ error. Keep the required list in sync with `paths` in tests/negative.sh.
 {{- $_ := required "trellis.existingSecret is required" (dig "existingSecret" "" (default dict .Values.trellis)) -}}
 {{- $_ := required "fence.existingSecret is required" (dig "existingSecret" "" (default dict .Values.fence)) -}}
 {{- $_ := required "gateway.existingSecret is required" (dig "existingSecret" "" (default dict .Values.gateway)) -}}
+{{- $_ := required "trellis.knothole.storage is required" (dig "knothole" "storage" "" (default dict .Values.trellis)) -}}
 {{- end -}}

@@ -8,11 +8,13 @@ on:
     branches: ['**']
     paths:
       - 'templates/helm/**'
+      - 'guides/helm-orchard.md'
       - '.github/workflows/helm.yml'
   pull_request:
     branches: [main]
     paths:
       - 'templates/helm/**'
+      - 'guides/helm-orchard.md'
       - '.github/workflows/helm.yml'
 
 concurrency:
