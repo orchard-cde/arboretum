@@ -1,0 +1,60 @@
+{{- /*
+Lets Trellis and Gateway work in the namespace where Kubernetes grove pods run. The
+chart creates neither that namespace nor a provider instance.
+*/ -}}
+{{- if eq (include "orchard.grovesEnabled" .) "true" }}
+{{- range $component := list "trellis" "gateway" }}
+{{- $name := include "orchard.svcName" (dict "ctx" $ "component" $component) }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "orchard.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $component }}
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $name }}-groves
+  namespace: {{ $.Values.groves.namespace }}
+  labels:
+    {{- include "orchard.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $component }}
+rules:
+{{- if eq $component "trellis" }}
+  - apiGroups: [""]
+    resources: ["pods", "persistentvolumeclaims"]
+    verbs: ["create", "get", "list", "watch", "delete"]
+  - apiGroups: [""]
+    resources: ["events"]
+    verbs: ["list"]
+{{- else }}
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get"]
+{{- end }}
+  - apiGroups: [""]
+    resources: ["pods/exec"]
+    verbs: ["create", "get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $name }}-groves
+  namespace: {{ $.Values.groves.namespace }}
+  labels:
+    {{- include "orchard.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $component }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $name }}-groves
+subjects:
+  - kind: ServiceAccount
+    name: {{ $name }}
+    namespace: {{ $.Release.Namespace }}
+{{- end }}
+{{- end }}

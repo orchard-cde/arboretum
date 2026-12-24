@@ -65,6 +65,7 @@ override() {
 }
 
 override "database.url bad scheme" "must start with jdbc:postgresql://" "trellis: {database: {url: 'postgresql://db/orchard'}}"
+override "groves without namespace" "groves.namespace is required" "groves: {enabled: true, namespace: ''}"
 for svc in trellis canopy fence gateway; do
   override "$svc: null" "$svc.image.repository is required" "$svc: null"
 done

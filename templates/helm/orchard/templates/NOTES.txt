@@ -20,3 +20,13 @@ Check Trellis and Fence health from your workstation:
   curl -fsS http://localhost:7779/auth/actuator/health
 
 Gateway SSH is exposed by Service {{ include "orchard.svcName" (dict "ctx" . "component" "gateway") }} ({{ .Values.gateway.service.type }}) on port {{ .Values.gateway.port }}.
+{{- if eq (include "orchard.grovesEnabled" .) "true" }}
+
+Kubernetes groves: Trellis and Gateway may work in namespace {{ .Values.groves.namespace }}.
+Grove pods are privileged, so a grove can take over its node. The namespace must admit
+privileged pods, and you still add the provider instance yourself:
+
+  trowel provider add kubernetes --name cluster --namespace {{ .Values.groves.namespace }} \
+      --host-image ghcr.io/orchard-cde/orchard-grove-host:vX.Y.Z
+  trowel provider default cluster
+{{- end }}

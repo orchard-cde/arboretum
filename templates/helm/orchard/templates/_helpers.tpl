@@ -36,6 +36,11 @@ app.kubernetes.io/component: {{ .component }}
 {{- printf "http://%s:%v" (include "orchard.svcName" (dict "ctx" . "component" "fence")) .Values.fence.port -}}
 {{- end -}}
 
+{{/* "true" when Kubernetes groves are enabled; dig tolerates a null groves map. */}}
+{{- define "orchard.grovesEnabled" -}}
+{{- if dig "enabled" false (default dict .Values.groves) -}}true{{- end -}}
+{{- end -}}
+
 {{/*
 Fails the render when a required value is unset or malformed. Reads use dig so a
 null service or ingress map yields the required-value message, not a nil-pointer
@@ -59,4 +64,7 @@ default in values.yaml are covered by the --set cases there.
 {{- $_ := required "fence.existingSecret is required" (dig "existingSecret" "" (default dict .Values.fence)) -}}
 {{- $_ := required "gateway.existingSecret is required" (dig "existingSecret" "" (default dict .Values.gateway)) -}}
 {{- $_ := required "trellis.knothole.storage is required" (dig "knothole" "storage" "" (default dict .Values.trellis)) -}}
+{{- if eq (include "orchard.grovesEnabled" .) "true" -}}
+{{- $_ := required "groves.namespace is required when groves.enabled is true" (dig "namespace" "" .Values.groves) -}}
+{{- end -}}
 {{- end -}}

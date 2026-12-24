@@ -13,7 +13,8 @@ cluster with the chart at [`templates/helm/orchard/`](../templates/helm/orchard/
   generator Job, native Trellis, Gateway SSH and groves were not. Beyond that install the
   chart is verified by rendering and assertions only
   (`sh templates/helm/orchard/tests/run-all.sh`). See Known open items for the limits.
-- The chart runs the control plane only and configures no provider. A v0.7.0 native
+- The chart runs the control plane only and configures no provider; see Kubernetes groves
+  for adding one. A v0.7.0 native
   Trellis image exits at startup in a pod (its QEMU startup runner is compiled in and
   cannot be disabled). A v0.7.0 jar-mode image starts with
   `ORCHARD_NURSERY_PROVIDER=container` supplied by the image. Orchard `main` after
@@ -154,6 +155,7 @@ every value. These keys are required; the render fails without them:
 | `trellis.existingSecret`, `fence.existingSecret`, `gateway.existingSecret` | Secret names from above |
 | `ingress.host` | hostname served by the Ingress |
 | `fence.signingKey.generator.image.*` | only when `fence.signingKey.existingSecret` is empty |
+| `groves.namespace` | only when `groves.enabled` is `true` (see Kubernetes groves) |
 
 Optional keys and their defaults: `canopy.replicas`, `fence.replicas` and
 `gateway.replicas` (1 each; `trellis.replicas` is fixed at 1 and the render fails
@@ -229,6 +231,72 @@ such a deployment beyond a trusted network.
 The Ingress routes `/api` (prefix) to Trellis; `/auth/session` (exact) to Canopy;
 `/auth` (prefix) to Fence; and `/` to Canopy. The exact match is what keeps
 `/auth/session` off Fence.
+
+## Kubernetes groves
+
+Optional, off by default. With it, Orchard runs each grove as a pod in one namespace of
+the cluster that runs the control plane.
+
+**Risk.** Each grove is a privileged pod running its own dockerd, so a grove can take
+over its node, and with it whatever else runs there. Anyone who can plant a grove, or
+change its devcontainer, has that reach. Use a cluster or node pool where that is
+acceptable. The chart adds no NetworkPolicy, so grove pods can also reach the control
+plane's Services directly, bypassing the Ingress (see Known open items on
+forwarded-header trust and native Trellis authentication).
+
+Requirements: Trellis and Gateway images built from an Orchard version with the
+Kubernetes provider (v0.8.0 and earlier do not have it), a default StorageClass or one
+named on the provider instance, and an API server that serves the `v5.channel.k8s.io`
+exec protocol.
+
+The chart does not create the grove namespace. Create it before installing, and let it
+admit privileged pods:
+
+```bash
+kubectl create namespace orchard-groves
+kubectl label namespace orchard-groves pod-security.kubernetes.io/enforce=privileged
+```
+
+Then set, in your values file:
+
+```yaml
+groves:
+  enabled: true
+  namespace: orchard-groves
+```
+
+This gives Trellis and Gateway each a ServiceAccount, mounts its token in their pods,
+and binds it to a Role in `groves.namespace`:
+
+| Service | Resources | Verbs |
+|---|---|---|
+| Trellis | `pods`, `persistentvolumeclaims` | `create`, `get`, `list`, `watch`, `delete` |
+| Trellis | `events` | `list` |
+| Trellis | `pods/exec` | `create`, `get` |
+| Gateway | `pods` | `get` |
+| Gateway | `pods/exec` | `create`, `get` |
+
+Use a namespace that holds only groves. The chart accepts the release namespace, but the
+`pods/exec` rule would then let Trellis and Gateway run commands in every control-plane
+pod, and the label would admit privileged pods beside them.
+
+After the install, add the provider instance and make it the default. The chart does
+neither. Run these with `trowel` pointed at this deployment (`--server` or
+`ORCHARD_SERVER_URL`) and signed in:
+
+```bash
+trowel provider add kubernetes --name cluster --namespace orchard-groves \
+    --host-image ghcr.io/orchard-cde/orchard-grove-host:vX.Y.Z
+trowel provider default cluster
+```
+
+Replace `vX.Y.Z` with the release your images come from. Leave `--kubeconfig` unset, so
+Trellis uses its pod's ServiceAccount, and keep `--namespace` equal to
+`groves.namespace`: the Roles grant nothing anywhere else. Gateway takes no provider
+settings; it serves SSH to groves of this cluster with its own ServiceAccount.
+
+`helm uninstall` removes the Roles and ServiceAccounts, not the namespace or the grove
+pods and volumes in it. Clear groves before uninstalling.
 
 ## Install
 

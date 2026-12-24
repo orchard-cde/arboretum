@@ -17,7 +17,12 @@ spec:
       labels:
         {{- include "orchard.selectorLabels" (dict "ctx" . "component" "gateway") | nindent 8 }}
     spec:
+      {{- if eq (include "orchard.grovesEnabled" .) "true" }}
+      serviceAccountName: {{ include "orchard.svcName" (dict "ctx" . "component" "gateway") }}
+      automountServiceAccountToken: true
+      {{- else }}
       automountServiceAccountToken: false
+      {{- end }}
       securityContext:
         runAsNonRoot: true
         seccompProfile:

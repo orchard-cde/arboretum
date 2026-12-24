@@ -194,7 +194,7 @@ for svc in trellis canopy fence gateway; do
   psc=$(blk "$d" "securityContext:" 1)
   inb "$svc pod securityContext" "$psc" "runAsNonRoot: true"
   inb "$svc pod seccompProfile" "$(blk "$psc" "seccompProfile:" 1)" "type: RuntimeDefault"
-  # Services do not call the Kubernetes API, so no ServiceAccount token is mounted.
+  # Without groves (the default) no service calls the Kubernetes API: no token is mounted.
   inb "$svc pod spec" "$(blk "$(blk "$d" "template:" 1)" "spec:" 1)" "automountServiceAccountToken: false"
   csc=$(blk "$d" "securityContext:" 2)
   inb "$svc container securityContext" "$csc" "allowPrivilegeEscalation: false"
@@ -344,5 +344,78 @@ if [ -n "$cs2" ] && [ "$cs2" != "${sums# }" ] && [ "$cs2" != "$(printf '%s\n' $s
 # Negative control: the extractor must find nothing for a nonexistent Deployment.
 n=$(dep_doc "$tmp/default.yaml" orchard-nonexistent)
 if [ -z "$n" ]; then echo "ok   deployment extractor negative control"; else echo "FAIL deployment extractor matched nonexistent"; fail=1; fi
+
+# ---- Kubernetes groves ----------------------------------------------------
+# The default render keeps the signing-key Job's Role; naming an existing Secret
+# removes it, so any Role left would be a groves one.
+render --set fence.signingKey.existingSecret=my-jwk > "$tmp/nogroves.yaml"
+for k in Role RoleBinding ClusterRole ClusterRoleBinding ServiceAccount; do
+  n=$(grep -c "^kind: $k\$" "$tmp/nogroves.yaml" || true)
+  if [ "$n" = 0 ]; then echo "ok   groves off: no $k"; else echo "FAIL groves off: $n $k"; fail=1; fi
+done
+lacks "groves off" "$(cat "$tmp/nogroves.yaml")" "serviceAccountName"
+render --set groves=null > "$tmp/nullgroves.yaml"
+lacks "groves null" "$(cat "$tmp/nullgroves.yaml")" "automountServiceAccountToken: true"
+
+# A release name without "orchard" in it, so <release>-orchard-<svc> is exercised.
+helm template dev "$chart" -n control -f "$chart/values.example.yaml" \
+  --set fence.signingKey.existingSecret=my-jwk \
+  --set groves.enabled=true --set groves.namespace=my-groves > "$tmp/groves.yaml"
+
+# rules <role-doc>: the rules section, to compare as a whole (an extra rule or verb fails).
+rules() { printf '%s\n' "$1" | awk '/^rules:/ { on = 1; next } /^[^ ]/ { on = 0 } on && NF'; }
+same() { # same <label> <expected> <got>
+  if [ "$2" = "$3" ]; then echo "ok   $1"; else printf 'FAIL %s: want\n%s\ngot\n%s\n' "$1" "$2" "$3"; fail=1; fi
+}
+want_trellis='  - apiGroups: [""]
+    resources: ["pods", "persistentvolumeclaims"]
+    verbs: ["create", "get", "list", "watch", "delete"]
+  - apiGroups: [""]
+    resources: ["events"]
+    verbs: ["list"]
+  - apiGroups: [""]
+    resources: ["pods/exec"]
+    verbs: ["create", "get"]'
+want_gateway='  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get"]
+  - apiGroups: [""]
+    resources: ["pods/exec"]
+    verbs: ["create", "get"]'
+for svc in trellis gateway; do
+  name=dev-orchard-$svc
+  role=$(doc "$tmp/groves.yaml" Role "$name-groves")
+  inb "$svc Role namespace" "$role" "namespace: my-groves"
+  eval "want=\$want_$svc"
+  same "$svc Role rules" "$want" "$(rules "$role")"
+  rb=$(doc "$tmp/groves.yaml" RoleBinding "$name-groves")
+  inb "$svc RoleBinding namespace" "$rb" "namespace: my-groves"
+  inb "$svc roleRef" "$(blk "$rb" "roleRef:" 1)" "kind: Role"
+  inb "$svc roleRef" "$(blk "$rb" "roleRef:" 1)" "name: $name-groves"
+  d=$(dep_doc "$tmp/groves.yaml" "$name")
+  sa=$(val "$d" serviceAccountName)
+  if [ "$sa" = "$name" ]; then echo "ok   $svc serviceAccountName $sa"; else echo "FAIL $svc serviceAccountName '$sa'"; fail=1; fi
+  same "$svc RoleBinding subject" "  - kind: ServiceAccount
+    name: $sa
+    namespace: control" "$(printf '%s\n' "$rb" | awk '/^subjects:/ { on = 1; next } /^[^ ]/ { on = 0 } on && NF')"
+  inb "$svc ServiceAccount" "$(doc "$tmp/groves.yaml" ServiceAccount "$name")" "name: $name"
+  inb "$svc token mounted" "$d" "automountServiceAccountToken: true"
+done
+for svc in canopy fence; do
+  d=$(dep_doc "$tmp/groves.yaml" "dev-orchard-$svc")
+  inb "$svc groves on, no token" "$d" "automountServiceAccountToken: false"
+  lacks "$svc groves on" "$d" "serviceAccountName"
+done
+for kn in Role:2 RoleBinding:2 ServiceAccount:2 ClusterRole:0 ClusterRoleBinding:0 Namespace:0; do
+  n=$(grep -c "^kind: ${kn%:*}\$" "$tmp/groves.yaml" || true)
+  if [ "$n" = "${kn#*:}" ]; then echo "ok   groves on: $n ${kn%:*}"; else echo "FAIL groves on: ${kn%:*} want ${kn#*:} got $n"; fail=1; fi
+done
+
+# NOTES are printed by install only; a client dry run needs no cluster.
+notes() { helm install dev "$chart" --dry-run=client -n control -f "$chart/values.example.yaml" "$@" | sed -n '/^NOTES:/,$p'; }
+on=$(notes --set groves.enabled=true --set groves.namespace=my-groves)
+if printf '%s\n' "$on" | grep -qF 'namespace my-groves'; then echo "ok   NOTES print the groves namespace"; else echo "FAIL NOTES lack the groves namespace"; fail=1; fi
+off=$(notes)
+if [ -n "$off" ]; then lacks "NOTES groves off" "$off" "grove"; else echo "FAIL NOTES empty"; fail=1; fi
 
 exit "$fail"
