@@ -239,8 +239,9 @@ the cluster that runs the control plane.
 
 **Risk.** Each grove is a privileged pod running its own dockerd, so a grove can take
 over its node, and with it whatever else runs there. Anyone who can plant a grove, or
-change its devcontainer, has that reach. Use a cluster or node pool where that is
-acceptable. The chart adds no NetworkPolicy, so grove pods can also reach the control
+change its devcontainer, has that reach. Use a cluster where that is
+acceptable; the provider has no node selector or toleration setting to confine grove pods
+to a node pool. The chart adds no NetworkPolicy, so grove pods can also reach the control
 plane's Services directly, bypassing the Ingress (see Known open items on
 forwarded-header trust and native Trellis authentication).
 
@@ -280,8 +281,11 @@ Use a namespace that holds only groves. The chart accepts the release namespace,
 `pods/exec` rule would then let Trellis and Gateway run commands in every control-plane
 pod, and the label would admit privileged pods beside them.
 
-No release publishes the grove host image yet. Until one includes the Kubernetes
-provider, build it from the same Orchard checkout as your Trellis and Gateway images, for
+A release that includes the Kubernetes provider publishes the grove host image as
+`ghcr.io/orchard-cde/orchard-grove-host:vX.Y.Z`. Use the tag of the release your Trellis
+and Gateway images come from.
+
+If no such release covers your images, build it from the same Orchard checkout as them, for
 the node architecture (add `--platform linux/amd64` or `linux/arm64` if your workstation
 differs), test it, and push it where the cluster can pull it. In the Orchard checkout:
 
@@ -291,9 +295,7 @@ sh grove-host/test.sh registry.example.com/orchard/grove-host:REPLACE_WITH_TAG
 docker push registry.example.com/orchard/grove-host:REPLACE_WITH_TAG
 ```
 
-`test.sh` needs a privileged container and network access. Releases that include the
-provider publish the image as `ghcr.io/orchard-cde/orchard-grove-host:vX.Y.Z`; pass that
-to `--host-image` instead, matching the release your images come from.
+`test.sh` needs a privileged container and network access.
 
 After the install, add the provider instance and make it the default. The chart does
 neither. Run these with `trowel` pointed at this deployment (`--server` or
@@ -301,9 +303,12 @@ neither. Run these with `trowel` pointed at this deployment (`--server` or
 
 ```bash
 trowel provider add kubernetes --name cluster --namespace orchard-groves \
-    --host-image registry.example.com/orchard/grove-host:REPLACE_WITH_TAG
+    --host-image ghcr.io/orchard-cde/orchard-grove-host:vX.Y.Z
 trowel provider default cluster
 ```
+
+With a locally built image, pass `registry.example.com/orchard/grove-host:REPLACE_WITH_TAG`
+to `--host-image` instead.
 
 If the cluster has no default StorageClass, `provider add` also needs
 `--storage-class REPLACE_WITH_STORAGE_CLASS`; without it grove volumes never bind.
@@ -329,6 +334,14 @@ contain `orchard` yields `<release>-orchard-<service>`.
 
 Trellis restarts with a short outage on `helm upgrade`: its Deployment uses the
 `Recreate` strategy because the knothole volume is ReadWriteOnce.
+
+`helm upgrade` does not change the provider instance, so with Kubernetes groves also point
+it at the grove host image that matches the new Trellis and Gateway images (or at your
+locally built one). `cluster` is the instance name used above:
+
+```bash
+trowel provider edit kubernetes cluster --host-image ghcr.io/orchard-cde/orchard-grove-host:vX.Y.Z
+```
 
 On a Rancher-managed cluster the same commands apply: point `kubectl` and Helm at that
 cluster's kubeconfig, or pass `--kubeconfig` and `--kube-context`.
