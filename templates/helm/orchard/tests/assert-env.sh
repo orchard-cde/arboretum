@@ -349,7 +349,7 @@ if [ -z "$n" ]; then echo "ok   deployment extractor negative control"; else ech
 # The default render keeps the signing-key Job's Role; naming an existing Secret
 # removes it, so any Role left would be a groves one.
 render --set fence.signingKey.existingSecret=my-jwk > "$tmp/nogroves.yaml"
-for k in Role RoleBinding ClusterRole ClusterRoleBinding ServiceAccount; do
+for k in Role RoleBinding ClusterRole ClusterRoleBinding ServiceAccount Namespace NetworkPolicy; do
   n=$(grep -c "^kind: $k\$" "$tmp/nogroves.yaml" || true)
   if [ "$n" = 0 ]; then echo "ok   groves off: no $k"; else echo "FAIL groves off: $n $k"; fail=1; fi
 done
@@ -371,46 +371,101 @@ rules() { printf '%s\n' "$1" | awk '/^rules:/ { on = 1; next } /^[^ ]/ { on = 0 
 same() { # same <label> <expected> <got>
   if [ "$2" = "$3" ]; then echo "ok   $1"; else printf 'FAIL %s: want\n%s\ngot\n%s\n' "$1" "$2" "$3"; fail=1; fi
 }
-want_trellis='  - apiGroups: [""]
-    resources: ["pods", "persistentvolumeclaims"]
-    verbs: ["create", "get", "list", "watch", "delete"]
-  - apiGroups: [""]
-    resources: ["events"]
-    verbs: ["list"]
-  - apiGroups: [""]
-    resources: ["pods/exec"]
-    verbs: ["create", "get"]'
-want_gateway='  - apiGroups: [""]
-    resources: ["pods"]
-    verbs: ["get"]
-  - apiGroups: [""]
-    resources: ["pods/exec"]
-    verbs: ["create", "get"]'
+rule() { # rule <resource> <verb>...: one rule as toYaml renders it
+  r=$1; shift
+  printf -- '  - apiGroups:\n    - ""\n    resources:\n    - %s\n    verbs:' "$r"
+  for v in "$@"; do printf '\n    - %s' "$v"; done
+}
+pods=$(rule pods create get list delete)
+claims=$(rule persistentvolumeclaims create get update delete)
+events=$(rule events list)
+exec_=$(rule pods/exec create get)
+# role <component> <suffix> <namespace> <rules>
+role() {
+  name=dev-orchard-$1
+  role=$(doc "$tmp/groves.yaml" Role "$name-$2")
+  inb "$1 $2 Role namespace" "$role" "namespace: $3"
+  same "$1 $2 Role rules" "$4" "$(rules "$role")"
+  rb=$(doc "$tmp/groves.yaml" RoleBinding "$name-$2")
+  inb "$1 $2 RoleBinding namespace" "$rb" "namespace: $3"
+  inb "$1 $2 roleRef" "$(blk "$rb" "roleRef:" 1)" "kind: Role"
+  inb "$1 $2 roleRef" "$(blk "$rb" "roleRef:" 1)" "name: $name-$2"
+  same "$1 $2 RoleBinding subject" "  - kind: ServiceAccount
+    name: $name
+    namespace: control" "$(printf '%s\n' "$rb" | awk '/^subjects:/ { on = 1; next } /^[^ ]/ { on = 0 } on && NF')"
+}
+role trellis groves my-groves "$pods
+$claims
+$events
+$exec_"
+role trellis builds my-groves-build "$pods
+$exec_"
+role gateway groves my-groves "$exec_"
 for svc in trellis gateway; do
   name=dev-orchard-$svc
-  role=$(doc "$tmp/groves.yaml" Role "$name-groves")
-  inb "$svc Role namespace" "$role" "namespace: my-groves"
-  eval "want=\$want_$svc"
-  same "$svc Role rules" "$want" "$(rules "$role")"
-  rb=$(doc "$tmp/groves.yaml" RoleBinding "$name-groves")
-  inb "$svc RoleBinding namespace" "$rb" "namespace: my-groves"
-  inb "$svc roleRef" "$(blk "$rb" "roleRef:" 1)" "kind: Role"
-  inb "$svc roleRef" "$(blk "$rb" "roleRef:" 1)" "name: $name-groves"
   d=$(dep_doc "$tmp/groves.yaml" "$name")
   sa=$(val "$d" serviceAccountName)
   if [ "$sa" = "$name" ]; then echo "ok   $svc serviceAccountName $sa"; else echo "FAIL $svc serviceAccountName '$sa'"; fail=1; fi
-  same "$svc RoleBinding subject" "  - kind: ServiceAccount
-    name: $sa
-    namespace: control" "$(printf '%s\n' "$rb" | awk '/^subjects:/ { on = 1; next } /^[^ ]/ { on = 0 } on && NF')"
   inb "$svc ServiceAccount" "$(doc "$tmp/groves.yaml" ServiceAccount "$name")" "name: $name"
   inb "$svc token mounted" "$d" "automountServiceAccountToken: true"
 done
+
+for ns in my-groves:baseline my-groves-build:privileged; do
+  d=$(doc "$tmp/groves.yaml" Namespace "${ns%:*}")
+  inb "Namespace ${ns%:*}" "$d" "pod-security.kubernetes.io/enforce: ${ns#*:}"
+  inb "Namespace ${ns%:*}" "$d" "helm.sh/resource-policy: keep"
+done
+
+np=$(doc "$tmp/groves.yaml" NetworkPolicy dev-orchard-build-pods)
+inb "policy" "$np" "namespace: my-groves-build"
+inb "policy selects build pods" "$(blk "$np" "podSelector:" 1)" "orchard.dev/role: build"
+inb "policy types" "$np" 'policyTypes: ["Ingress", "Egress"]'
+# The whole of each direction, so that an extra peer or port fails.
+same "policy ingress" '    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: my-groves
+          podSelector:
+            matchLabels:
+              orchard.dev/role: unpack
+      ports:
+        - protocol: TCP
+          port: 8080' "$(printf '%s\n' "$np" | awk '/^  egress:/ { on = 0 } on && NF; /^  ingress:/ { on = 1 }')"
+same "policy egress" '    - ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+              - 100.64.0.0/10
+              - 169.254.0.0/16
+        - ipBlock:
+            cidr: "::/0"
+            except:
+              - fc00::/7
+              - fe80::/10' "$(printf '%s\n' "$np" | awk 'on && NF; /^  egress:/ { on = 1 }')"
+
+over=$(helm template dev "$chart" -n control -f "$chart/values.example.yaml" \
+  --set groves.enabled=true --set groves.namespace=my-groves --set groves.buildNamespace=my-builds \
+  --set groves.createNamespaces=false --set 'groves.networkPolicy.blockedCIDRs={203.0.113.0/24}')
+np=$(printf '%s\n' "$over" | doc /dev/stdin NetworkPolicy dev-orchard-build-pods)
+inb "policy buildNamespace override" "$np" "namespace: my-builds"
+inb "policy CIDR override" "$np" "- 203.0.113.0/24"
+lacks "policy CIDR override" "$np" "10.0.0.0/8"
+lacks "createNamespaces=false" "$over" "kind: Namespace"
+inb "builds Role buildNamespace override" "$(printf '%s\n' "$over" | doc /dev/stdin Role dev-orchard-trellis-builds)" "namespace: my-builds"
 for svc in canopy fence; do
   d=$(dep_doc "$tmp/groves.yaml" "dev-orchard-$svc")
   inb "$svc groves on, no token" "$d" "automountServiceAccountToken: false"
   lacks "$svc groves on" "$d" "serviceAccountName"
 done
-for kn in Role:2 RoleBinding:2 ServiceAccount:2 ClusterRole:0 ClusterRoleBinding:0 Namespace:0; do
+for kn in Role:3 RoleBinding:3 ServiceAccount:2 ClusterRole:0 ClusterRoleBinding:0 Namespace:2 NetworkPolicy:1; do
   n=$(grep -c "^kind: ${kn%:*}\$" "$tmp/groves.yaml" || true)
   if [ "$n" = "${kn#*:}" ]; then echo "ok   groves on: $n ${kn%:*}"; else echo "FAIL groves on: ${kn%:*} want ${kn#*:} got $n"; fail=1; fi
 done
@@ -419,7 +474,7 @@ done
 notes() { helm install dev "$chart" --dry-run=client -n control -f "$chart/values.example.yaml" "$@" | sed -n '/^NOTES:/,$p'; }
 on=$(notes --set groves.enabled=true --set groves.namespace=my-groves)
 if printf '%s\n' "$on" | grep -qF 'namespace my-groves'; then echo "ok   NOTES print the groves namespace"; else echo "FAIL NOTES lack the groves namespace"; fail=1; fi
-for w in 'docker build' '--storage-class'; do
+for w in 'my-groves-build' '--storage-class'; do
   if printf '%s\n' "$on" | grep -qF -- "$w"; then echo "ok   NOTES mention $w"; else echo "FAIL NOTES lack $w"; fail=1; fi
 done
 off=$(notes)

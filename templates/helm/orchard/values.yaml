@@ -55,12 +55,27 @@ gateway:
   service:
     type: ClusterIP
 
-# Kubernetes groves: Trellis and Gateway get a ServiceAccount token and a Role in
-# groves.namespace. Grove pods are privileged and can take over their node. The chart
-# creates neither the namespace nor the provider instance (see the guide).
+# Kubernetes groves: Trellis and Gateway get a ServiceAccount token, and Roles in the
+# grove and build namespaces. No pod is privileged. The chart does not create the
+# provider instance (see the guide).
 groves:
   enabled: false
-  namespace: ""      # required when enabled; must admit privileged pods
+  namespace: ""        # required when enabled; grove pods and volumes
+  buildNamespace: ""   # <namespace>-build when empty, as the provider defaults it
+  # Create both namespaces, with their Pod Security labels. They are kept on uninstall.
+  # Set false for namespaces that already exist, and label them yourself.
+  createNamespaces: true
+  networkPolicy:
+    # Ranges build pods cannot reach, apart from DNS on port 53. Must cover the
+    # cluster's pod, Service and node addresses; [] blocks nothing.
+    blockedCIDRs:
+      - 10.0.0.0/8
+      - 172.16.0.0/12
+      - 192.168.0.0/16
+      - 100.64.0.0/10
+      - 169.254.0.0/16
+      - fc00::/7
+      - fe80::/10
 
 ingress:
   host: ""           # required

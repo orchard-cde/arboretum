@@ -1,0 +1,58 @@
+{{- /*
+Build pods run a repository's Dockerfile. Only the unpack pod may fetch the built image
+from them, and they reach DNS and addresses outside groves.networkPolicy.blockedCIDRs.
+The pod labels are the provider's (GrovePodSpec).
+*/ -}}
+{{- if eq (include "orchard.grovesEnabled" .) "true" }}
+{{- $v4 := list }}
+{{- $v6 := list }}
+{{- range .Values.groves.networkPolicy.blockedCIDRs }}
+{{- if contains ":" . }}
+{{- $v6 = append $v6 . }}
+{{- else }}
+{{- $v4 = append $v4 . }}
+{{- end }}
+{{- end }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "orchard.fullname" . }}-build-pods
+  namespace: {{ include "orchard.buildNamespace" . }}
+  labels:
+    {{- include "orchard.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      orchard.dev/role: build
+  policyTypes: ["Ingress", "Egress"]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.groves.namespace }}
+          podSelector:
+            matchLabels:
+              orchard.dev/role: unpack
+      ports:
+        - protocol: TCP
+          port: 8080
+  egress:
+    - ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            {{- with $v4 }}
+            except:
+              {{- toYaml . | nindent 14 }}
+            {{- end }}
+        - ipBlock:
+            cidr: "::/0"
+            {{- with $v6 }}
+            except:
+              {{- toYaml . | nindent 14 }}
+            {{- end }}
+{{- end }}

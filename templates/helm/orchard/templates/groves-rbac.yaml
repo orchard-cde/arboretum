@@ -1,57 +1,54 @@
 {{- /*
-Lets Trellis and Gateway work in the namespace where Kubernetes grove pods run. The
-chart creates neither that namespace nor a provider instance.
+Lets Trellis work in the grove and build namespaces, and Gateway run commands in grove
+pods. The rules are the calls the Kubernetes provider and Gateway make.
 */ -}}
 {{- if eq (include "orchard.grovesEnabled" .) "true" }}
+{{- $exec := dict "apiGroups" (list "") "resources" (list "pods/exec") "verbs" (list "create" "get") }}
+{{- $pods := dict "apiGroups" (list "") "resources" (list "pods") "verbs" (list "create" "get" "list" "delete") }}
+{{- $claims := dict "apiGroups" (list "") "resources" (list "persistentvolumeclaims") "verbs" (list "create" "get" "update" "delete") }}
+{{- $events := dict "apiGroups" (list "") "resources" (list "events") "verbs" (list "list") }}
+{{- $grove := .Values.groves.namespace }}
+{{- $build := include "orchard.buildNamespace" . }}
 {{- range $component := list "trellis" "gateway" }}
-{{- $name := include "orchard.svcName" (dict "ctx" $ "component" $component) }}
 ---
 apiVersion: v1
 kind: ServiceAccount
 metadata:
-  name: {{ $name }}
+  name: {{ include "orchard.svcName" (dict "ctx" $ "component" $component) }}
   labels:
     {{- include "orchard.labels" $ | nindent 4 }}
     app.kubernetes.io/component: {{ $component }}
 automountServiceAccountToken: false
+{{- end }}
+{{- range $role := list
+      (dict "component" "trellis" "suffix" "groves" "namespace" $grove "rules" (list $pods $claims $events $exec))
+      (dict "component" "trellis" "suffix" "builds" "namespace" $build "rules" (list $pods $exec))
+      (dict "component" "gateway" "suffix" "groves" "namespace" $grove "rules" (list $exec)) }}
+{{- $name := include "orchard.svcName" (dict "ctx" $ "component" $role.component) }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
-  name: {{ $name }}-groves
-  namespace: {{ $.Values.groves.namespace }}
+  name: {{ $name }}-{{ $role.suffix }}
+  namespace: {{ $role.namespace }}
   labels:
     {{- include "orchard.labels" $ | nindent 4 }}
-    app.kubernetes.io/component: {{ $component }}
+    app.kubernetes.io/component: {{ $role.component }}
 rules:
-{{- if eq $component "trellis" }}
-  - apiGroups: [""]
-    resources: ["pods", "persistentvolumeclaims"]
-    verbs: ["create", "get", "list", "watch", "delete"]
-  - apiGroups: [""]
-    resources: ["events"]
-    verbs: ["list"]
-{{- else }}
-  - apiGroups: [""]
-    resources: ["pods"]
-    verbs: ["get"]
-{{- end }}
-  - apiGroups: [""]
-    resources: ["pods/exec"]
-    verbs: ["create", "get"]
+  {{- toYaml $role.rules | nindent 2 }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
-  name: {{ $name }}-groves
-  namespace: {{ $.Values.groves.namespace }}
+  name: {{ $name }}-{{ $role.suffix }}
+  namespace: {{ $role.namespace }}
   labels:
     {{- include "orchard.labels" $ | nindent 4 }}
-    app.kubernetes.io/component: {{ $component }}
+    app.kubernetes.io/component: {{ $role.component }}
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: Role
-  name: {{ $name }}-groves
+  name: {{ $name }}-{{ $role.suffix }}
 subjects:
   - kind: ServiceAccount
     name: {{ $name }}

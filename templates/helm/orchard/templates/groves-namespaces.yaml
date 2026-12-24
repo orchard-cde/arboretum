@@ -1,0 +1,20 @@
+{{- /*
+The namespaces grove pods and build pods run in. Kept on uninstall: deleting the grove
+namespace would delete every grove's volume.
+*/ -}}
+{{- if and (eq (include "orchard.grovesEnabled" .) "true") .Values.groves.createNamespaces }}
+{{- range $namespace := list
+      (dict "name" .Values.groves.namespace "podSecurity" "baseline")
+      (dict "name" (include "orchard.buildNamespace" .) "podSecurity" "privileged") }}
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{ $namespace.name }}
+  annotations:
+    helm.sh/resource-policy: keep
+  labels:
+    {{- include "orchard.labels" $ | nindent 4 }}
+    pod-security.kubernetes.io/enforce: {{ $namespace.podSecurity }}
+{{- end }}
+{{- end }}

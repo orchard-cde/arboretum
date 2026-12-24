@@ -22,23 +22,21 @@ Check Trellis and Fence health from your workstation:
 Gateway SSH is exposed by Service {{ include "orchard.svcName" (dict "ctx" . "component" "gateway") }} ({{ .Values.gateway.service.type }}) on port {{ .Values.gateway.port }}.
 {{- if eq (include "orchard.grovesEnabled" .) "true" }}
 
-Kubernetes groves: Trellis and Gateway may work in namespace {{ .Values.groves.namespace }}.
-Grove pods are privileged, so a grove can take over its node. The namespace must admit
-privileged pods, and you still add the provider instance yourself.
+Kubernetes groves: Trellis and Gateway may work in namespace {{ .Values.groves.namespace }},
+and Trellis builds images in namespace {{ include "orchard.buildNamespace" . }}.
+{{- if not .Values.groves.createNamespaces }}
+The chart did not create them: the first must admit Pod Security baseline pods, the second
+privileged ones.
+{{- end }}
+Build pods are restricted by a NetworkPolicy, which only a network plugin that enforces
+policies applies. On Ubuntu 23.10 or later nodes,
+sysctl kernel.apparmor_restrict_unprivileged_userns must be 0.
 
-Orchard publishes no grove host image. Build it from the Orchard checkout your Trellis and
-Gateway images come from, for the node architecture, and push it:
+You still add the provider instance yourself:
 
-  docker build -t registry.example.com/orchard/grove-host:REPLACE_WITH_TAG grove-host
-  docker push registry.example.com/orchard/grove-host:REPLACE_WITH_TAG
-
-  trowel provider add kubernetes --name cluster --namespace {{ .Values.groves.namespace }} \
-      --host-image registry.example.com/orchard/grove-host:REPLACE_WITH_TAG
+  trowel provider add kubernetes --name cluster --namespace {{ .Values.groves.namespace }}
+      {{- if .Values.groves.buildNamespace }} --build-namespace {{ .Values.groves.buildNamespace }}{{ end }}
   trowel provider default cluster
 
 If the cluster has no default StorageClass, also pass --storage-class <name> to provider add.
-
-helm upgrade does not change the provider instance. After upgrading the images, run:
-
-  trowel provider edit kubernetes cluster --host-image registry.example.com/orchard/grove-host:REPLACE_WITH_TAG
 {{- end }}

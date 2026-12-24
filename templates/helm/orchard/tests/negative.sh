@@ -66,6 +66,12 @@ override() {
 
 override "database.url bad scheme" "must start with jdbc:postgresql://" "trellis: {database: {url: 'postgresql://db/orchard'}}"
 override "groves without namespace" "groves.namespace is required" "groves: {enabled: true, namespace: ''}"
+override "build namespace equals grove namespace" "must differ from groves.namespace" "groves: {enabled: true, namespace: g, buildNamespace: g}"
+override "groves in the release namespace" "must not be the release namespace" "groves: {enabled: true, namespace: default}"
+override "builds in the release namespace" "must not be the release namespace" "groves: {enabled: true, namespace: g, buildNamespace: default}"
+override "build namespace too long" "longer than 63 characters" "groves: {enabled: true, namespace: $(printf 'g%.0s' $(seq 58))}"
+override "createNamespaces string" "groves.createNamespaces must be true or false" "groves: {enabled: true, namespace: g, createNamespaces: 'false'}"
+override "blockedCIDRs null" "blockedCIDRs must be a list" "groves: {enabled: true, namespace: g, networkPolicy: {blockedCIDRs: null}}"
 # Enabling groves grants privileges, so only a real boolean may decide it. A string
 # "false" (as --set-string gives) is truthy to a template.
 for v in "'false'" "'true'" 0 1; do

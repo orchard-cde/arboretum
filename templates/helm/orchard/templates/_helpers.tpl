@@ -48,6 +48,11 @@ privileges, so a non-boolean fails: the string "false" would otherwise enable th
 {{- if $enabled -}}true{{- end -}}
 {{- end -}}
 
+{{/* Where build pods run; the provider's own default when unset. */}}
+{{- define "orchard.buildNamespace" -}}
+{{- default (printf "%s-build" .Values.groves.namespace) .Values.groves.buildNamespace -}}
+{{- end -}}
+
 {{/*
 Fails the render when a required value is unset or malformed. Reads use dig so a
 null service or ingress map yields the required-value message, not a nil-pointer
@@ -72,6 +77,22 @@ default in values.yaml are covered by the --set cases there.
 {{- $_ := required "gateway.existingSecret is required" (dig "existingSecret" "" (default dict .Values.gateway)) -}}
 {{- $_ := required "trellis.knothole.storage is required" (dig "knothole" "storage" "" (default dict .Values.trellis)) -}}
 {{- if eq (include "orchard.grovesEnabled" .) "true" -}}
-{{- $_ := required "groves.namespace is required when groves.enabled is true" (dig "namespace" "" .Values.groves) -}}
+{{- $ns := required "groves.namespace is required when groves.enabled is true" (dig "namespace" "" .Values.groves) -}}
+{{- $build := include "orchard.buildNamespace" . -}}
+{{- if eq $build $ns -}}
+{{- fail "groves.buildNamespace must differ from groves.namespace" -}}
+{{- end -}}
+{{- if or (eq $ns .Release.Namespace) (eq $build .Release.Namespace) -}}
+{{- fail "groves.namespace and groves.buildNamespace must not be the release namespace" -}}
+{{- end -}}
+{{- if gt (len $build) 63 -}}
+{{- fail (printf "groves.buildNamespace %s is longer than 63 characters: set a shorter one" $build) -}}
+{{- end -}}
+{{- if not (kindIs "bool" .Values.groves.createNamespaces) -}}
+{{- fail "groves.createNamespaces must be true or false" -}}
+{{- end -}}
+{{- if not (kindIs "slice" (dig "networkPolicy" "blockedCIDRs" "unset" .Values.groves)) -}}
+{{- fail "groves.networkPolicy.blockedCIDRs must be a list" -}}
+{{- end -}}
 {{- end -}}
 {{- end -}}
