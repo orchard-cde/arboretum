@@ -1,14 +1,15 @@
 {{- /*
-Lets Trellis work in the grove and build namespaces, and Gateway run commands in grove
-pods. The rules are the calls the Kubernetes provider and Gateway make.
+Lets Trellis work in grove and build namespaces, and Gateway run commands in grove pods.
+The ClusterRoles grant nothing by themselves: a RoleBinding in a namespace does, one set
+for each of groves.namespaces (or made by hand, see NOTES). Never a ClusterRoleBinding.
+The rules are the calls the Kubernetes provider and Gateway make.
 */ -}}
 {{- if eq (include "orchard.grovesEnabled" .) "true" }}
 {{- $exec := dict "apiGroups" (list "") "resources" (list "pods/exec") "verbs" (list "create" "get") }}
 {{- $pods := dict "apiGroups" (list "") "resources" (list "pods") "verbs" (list "create" "get" "list" "delete") }}
 {{- $claims := dict "apiGroups" (list "") "resources" (list "persistentvolumeclaims") "verbs" (list "create" "get" "update" "delete") }}
 {{- $events := dict "apiGroups" (list "") "resources" (list "events") "verbs" (list "list") }}
-{{- $grove := .Values.groves.namespace }}
-{{- $build := include "orchard.buildNamespace" . }}
+{{- $namespaces := include "orchard.groveNamespaces" . | fromJsonArray }}
 {{- range $component := list "trellis" "gateway" }}
 ---
 apiVersion: v1
@@ -19,39 +20,40 @@ metadata:
     {{- include "orchard.labels" $ | nindent 4 }}
     app.kubernetes.io/component: {{ $component }}
 automountServiceAccountToken: false
-{{- end }}
-{{- range $role := list
-      (dict "component" "trellis" "suffix" "groves" "namespace" $grove "rules" (list $pods $claims $events $exec))
-      (dict "component" "trellis" "suffix" "builds" "namespace" $build "rules" (list $pods $exec))
-      (dict "component" "gateway" "suffix" "groves" "namespace" $grove "rules" (list $exec)) }}
-{{- $name := include "orchard.svcName" (dict "ctx" $ "component" $role.component) }}
+{{- end }}{{- range $role := list
+      (dict "component" "trellis" "suffix" "groves" "key" "name" "rules" (list $pods $claims $events $exec))
+      (dict "component" "trellis" "suffix" "builds" "key" "build" "rules" (list $pods $exec))
+      (dict "component" "gateway" "suffix" "groves" "key" "name" "rules" (list $exec)) }}
+{{- $account := include "orchard.svcName" (dict "ctx" $ "component" $role.component) }}
+{{- $name := printf "%s-%s" $account $role.suffix }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
-kind: Role
+kind: ClusterRole
 metadata:
-  name: {{ $name }}-{{ $role.suffix }}
-  namespace: {{ $role.namespace }}
+  name: {{ $name }}
   labels:
     {{- include "orchard.labels" $ | nindent 4 }}
     app.kubernetes.io/component: {{ $role.component }}
 rules:
   {{- toYaml $role.rules | nindent 2 }}
+{{- range $namespace := $namespaces }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
-  name: {{ $name }}-{{ $role.suffix }}
-  namespace: {{ $role.namespace }}
+  name: {{ $name }}
+  namespace: {{ get $namespace $role.key }}
   labels:
     {{- include "orchard.labels" $ | nindent 4 }}
     app.kubernetes.io/component: {{ $role.component }}
 roleRef:
   apiGroup: rbac.authorization.k8s.io
-  kind: Role
-  name: {{ $name }}-{{ $role.suffix }}
+  kind: ClusterRole
+  name: {{ $name }}
 subjects:
   - kind: ServiceAccount
-    name: {{ $name }}
+    name: {{ $account }}
     namespace: {{ $.Release.Namespace }}
+{{- end }}
 {{- end }}
 {{- end }}

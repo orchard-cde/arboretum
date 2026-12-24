@@ -65,17 +65,25 @@ override() {
 }
 
 override "database.url bad scheme" "must start with jdbc:postgresql://" "trellis: {database: {url: 'postgresql://db/orchard'}}"
-override "groves without namespace" "groves.namespace is required" "groves: {enabled: true, namespace: ''}"
-override "build namespace equals grove namespace" "must differ from groves.namespace" "groves: {enabled: true, namespace: g, buildNamespace: g}"
-override "groves in the release namespace" "must not be the release namespace" "groves: {enabled: true, namespace: default}"
-override "builds in the release namespace" "must not be the release namespace" "groves: {enabled: true, namespace: g, buildNamespace: default}"
-override "build namespace too long" "longer than 63 characters" "groves: {enabled: true, namespace: $(printf 'g%.0s' $(seq 58))}"
-override "createNamespaces string" "groves.createNamespaces must be true or false" "groves: {enabled: true, namespace: g, createNamespaces: 'false'}"
-override "blockedCIDRs null" "blockedCIDRs must be a list" "groves: {enabled: true, namespace: g, networkPolicy: {blockedCIDRs: null}}"
+ns_override() { # ns_override <name> <expected message> <groves.namespaces>
+  override "$1" "$2" "groves: {enabled: true, namespaces: $3}"
+}
+ns_override "namespaces not a list" "groves.namespaces must be a list" "g"
+ns_override "entry not a map" "must be a map with a name" "[g]"
+ns_override "entry without name" "needs a name" "[{buildNamespace: b}]"
+ns_override "build namespace equals grove namespace" "g is used more than once" "[{name: g, buildNamespace: g}]"
+ns_override "namespace listed twice" "g is used more than once" "[{name: g}, {name: g, buildNamespace: b}]"
+ns_override "build namespace shared" "b is used more than once" "[{name: g, buildNamespace: b}, {name: h, buildNamespace: b}]"
+ns_override "namespace is another's build namespace" "g-build is used more than once" "[{name: g}, {name: g-build}]"
+ns_override "groves in the release namespace" "default is the release namespace" "[{name: default}]"
+ns_override "builds in the release namespace" "default is the release namespace" "[{name: g, buildNamespace: default}]"
+ns_override "build namespace too long" "longer than 63 characters" "[{name: $(printf 'g%.0s' $(seq 58))}]"
+override "createNamespaces string" "groves.createNamespaces must be true or false" "groves: {enabled: true, createNamespaces: 'false'}"
+override "blockedCIDRs null" "blockedCIDRs must be a list" "groves: {enabled: true, namespaces: [], networkPolicy: {blockedCIDRs: null}}"
 # Enabling groves grants privileges, so only a real boolean may decide it. A string
 # "false" (as --set-string gives) is truthy to a template.
 for v in "'false'" "'true'" 0 1; do
-  override "groves.enabled=$v" "groves.enabled must be true or false" "groves: {enabled: $v, namespace: g}"
+  override "groves.enabled=$v" "groves.enabled must be true or false" "groves: {enabled: $v}"
 done
 if helm template orchard "$chart" -f "$chart/values.example.yaml" --set-string groves.enabled=false >/dev/null 2>"$tmp/err"; then
   echo "--set-string groves.enabled=false: SUCCEEDED (expected failure)"; fail=1

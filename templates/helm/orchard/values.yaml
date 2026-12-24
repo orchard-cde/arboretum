@@ -55,15 +55,18 @@ gateway:
   service:
     type: ClusterIP
 
-# Kubernetes groves: Trellis and Gateway get a ServiceAccount token, and Roles in the
-# grove and build namespaces. No pod is privileged. The chart does not create the
-# provider instance (see the guide).
+# Kubernetes groves: Trellis and Gateway get a ServiceAccount token, and the chart renders
+# unbound ClusterRoles. No pod is privileged. The namespace is set on the provider
+# instance, which the chart does not create (see the guide).
 groves:
   enabled: false
-  namespace: ""        # required when enabled; grove pods and volumes
-  buildNamespace: ""   # <namespace>-build when empty, as the provider defaults it
-  # Create both namespaces, with their Pod Security labels. They are kept on uninstall.
-  # Set false for namespaces that already exist, and label them yourself.
+  # Namespaces the chart sets up: RoleBindings and the build pod NetworkPolicy. Optional;
+  # others can be set up by hand (see NOTES or the guide). Each entry:
+  #   - name: orchard-groves              # grove pods and volumes
+  #     buildNamespace: orchard-builds    # <name>-build when unset, as the provider defaults it
+  namespaces: []
+  # Create the listed namespaces, with their Pod Security labels. They are kept on
+  # uninstall. Set false for namespaces that already exist, and label them yourself.
   createNamespaces: true
   networkPolicy:
     # Ranges build pods cannot reach, apart from DNS on port 53. Must cover the

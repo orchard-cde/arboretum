@@ -1,25 +1,29 @@
 {{- /*
 Build pods run a repository's Dockerfile. Only the unpack pod may fetch the built image
 from them, and they reach DNS and addresses outside groves.networkPolicy.blockedCIDRs.
-The pod labels are the provider's (GrovePodSpec).
+The pod labels are the provider's (GrovePodSpec). NOTES prints the same policy for a
+namespace set up by hand.
+Call with (dict "ctx" . "grove" <namespace> "build" <namespace> "labels" <bool>).
 */ -}}
-{{- if eq (include "orchard.grovesEnabled" .) "true" }}
+{{- define "orchard.buildPolicy" -}}
 {{- $v4 := list }}
 {{- $v6 := list }}
-{{- range .Values.groves.networkPolicy.blockedCIDRs }}
+{{- range .ctx.Values.groves.networkPolicy.blockedCIDRs }}
 {{- if contains ":" . }}
 {{- $v6 = append $v6 . }}
 {{- else }}
 {{- $v4 = append $v4 . }}
 {{- end }}
-{{- end }}
+{{- end -}}
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: {{ include "orchard.fullname" . }}-build-pods
-  namespace: {{ include "orchard.buildNamespace" . }}
+  name: {{ include "orchard.fullname" .ctx }}-build-pods
+  namespace: {{ .build }}
+  {{- if .labels }}
   labels:
-    {{- include "orchard.labels" . | nindent 4 }}
+    {{- include "orchard.labels" .ctx | nindent 4 }}
+  {{- end }}
 spec:
   podSelector:
     matchLabels:
@@ -29,7 +33,7 @@ spec:
     - from:
         - namespaceSelector:
             matchLabels:
-              kubernetes.io/metadata.name: {{ .Values.groves.namespace }}
+              kubernetes.io/metadata.name: {{ .grove }}
           podSelector:
             matchLabels:
               orchard.dev/role: unpack
@@ -55,4 +59,10 @@ spec:
             except:
               {{- toYaml . | nindent 14 }}
             {{- end }}
+{{- end -}}
+{{- if eq (include "orchard.grovesEnabled" .) "true" }}
+{{- range $entry := include "orchard.groveNamespaces" . | fromJsonArray }}
+---
+{{ include "orchard.buildPolicy" (dict "ctx" $ "grove" $entry.name "build" $entry.build "labels" true) }}
+{{- end }}
 {{- end }}

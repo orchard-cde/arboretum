@@ -22,21 +22,59 @@ Check Trellis and Fence health from your workstation:
 Gateway SSH is exposed by Service {{ include "orchard.svcName" (dict "ctx" . "component" "gateway") }} ({{ .Values.gateway.service.type }}) on port {{ .Values.gateway.port }}.
 {{- if eq (include "orchard.grovesEnabled" .) "true" }}
 
-Kubernetes groves: Trellis and Gateway may work in namespace {{ .Values.groves.namespace }},
-and Trellis builds images in namespace {{ include "orchard.buildNamespace" . }}.
-{{- if not .Values.groves.createNamespaces }}
-The chart did not create them: the first must admit Pod Security baseline pods, the second
-privileged ones.
+{{- $namespaces := include "orchard.groveNamespaces" . | fromJsonArray }}
+{{- $trellis := include "orchard.svcName" (dict "ctx" . "component" "trellis") }}
+{{- $gateway := include "orchard.svcName" (dict "ctx" . "component" "gateway") }}
+
+Kubernetes groves: the ClusterRoles {{ $trellis }}-groves, {{ $trellis }}-builds and
+{{ $gateway }}-groves grant nothing until a RoleBinding uses them.
+{{- if $namespaces }}
+The chart bound them for:
+{{- range $namespaces }}
+  {{ .name }} (builds in {{ .build }})
 {{- end }}
+{{- if not .Values.groves.createNamespaces }}
+
+The chart did not create these namespaces. Each pair needs these Pod Security labels:
+{{ range $namespaces }}
+  kubectl label namespace {{ .name }} pod-security.kubernetes.io/enforce=baseline
+  kubectl label namespace {{ .build }} pod-security.kubernetes.io/enforce=privileged
+{{- end }}
+{{- end }}
+{{- else }}
+groves.namespaces is empty, so Orchard cannot use any namespace yet.
+{{- end }}
+
+To set up a namespace by hand (here my-groves, with builds in my-groves-build; do not also
+list it in groves.namespaces):
+
+kubectl create namespace my-groves
+kubectl create namespace my-groves-build
+kubectl label namespace my-groves pod-security.kubernetes.io/enforce=baseline
+kubectl label namespace my-groves-build pod-security.kubernetes.io/enforce=privileged
+kubectl create rolebinding {{ $trellis }}-groves -n my-groves --clusterrole={{ $trellis }}-groves --serviceaccount={{ .Release.Namespace }}:{{ $trellis }}
+kubectl create rolebinding {{ $trellis }}-builds -n my-groves-build --clusterrole={{ $trellis }}-builds --serviceaccount={{ .Release.Namespace }}:{{ $trellis }}
+kubectl create rolebinding {{ $gateway }}-groves -n my-groves --clusterrole={{ $gateway }}-groves --serviceaccount={{ .Release.Namespace }}:{{ $gateway }}
+kubectl apply -f - <<'EOF'
+{{ include "orchard.buildPolicy" (dict "ctx" . "grove" "my-groves" "build" "my-groves-build" "labels" false) }}
+EOF
+
 Build pods are restricted by a NetworkPolicy, which only a network plugin that enforces
 policies applies. On Ubuntu 23.10 or later nodes,
 sysctl kernel.apparmor_restrict_unprivileged_userns must be 0.
 
-You still add the provider instance yourself:
+You still add a provider instance for each namespace yourself:
+{{- if $namespaces }}
+{{ range $namespaces }}
+  trowel provider add kubernetes --name {{ .name }} --namespace {{ .name }}
+      {{- if ne .build (printf "%s-build" .name) }} --build-namespace {{ .build }}{{ end }}
+{{- end }}
+  trowel provider default {{ (first $namespaces).name }}
+{{- else }}
 
-  trowel provider add kubernetes --name cluster --namespace {{ .Values.groves.namespace }}
-      {{- if .Values.groves.buildNamespace }} --build-namespace {{ .Values.groves.buildNamespace }}{{ end }}
-  trowel provider default cluster
+  trowel provider add kubernetes --name my-groves --namespace my-groves
+  trowel provider default my-groves
+{{- end }}
 
 If the cluster has no default StorageClass, also pass --storage-class <name> to provider add.
 {{- end }}

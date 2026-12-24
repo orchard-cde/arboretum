@@ -31,7 +31,8 @@ gateway:
 
 groves:
   enabled: false
-  namespace: orchard-groves
+  namespaces:
+    - name: orchard-groves
 
 ingress:
   host: orchard.example.internal
