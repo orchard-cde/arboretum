@@ -26,23 +26,19 @@ Kubernetes groves: Trellis and Gateway may work in namespace {{ .Values.groves.n
 Grove pods are privileged, so a grove can take over its node. The namespace must admit
 privileged pods, and you still add the provider instance yourself.
 
-A release that includes the Kubernetes provider publishes the grove host image as
-ghcr.io/orchard-cde/orchard-grove-host:vX.Y.Z. Use the release your Trellis and Gateway
-images come from:
-
-  trowel provider add kubernetes --name cluster --namespace {{ .Values.groves.namespace }} \
-      --host-image ghcr.io/orchard-cde/orchard-grove-host:vX.Y.Z
-  trowel provider default cluster
-
-If no such release covers your images, build it from the Orchard checkout they come from,
-for the node architecture, push it, and pass that to --host-image instead:
+Orchard publishes no grove host image. Build it from the Orchard checkout your Trellis and
+Gateway images come from, for the node architecture, and push it:
 
   docker build -t registry.example.com/orchard/grove-host:REPLACE_WITH_TAG grove-host
   docker push registry.example.com/orchard/grove-host:REPLACE_WITH_TAG
+
+  trowel provider add kubernetes --name cluster --namespace {{ .Values.groves.namespace }} \
+      --host-image registry.example.com/orchard/grove-host:REPLACE_WITH_TAG
+  trowel provider default cluster
 
 If the cluster has no default StorageClass, also pass --storage-class <name> to provider add.
 
 helm upgrade does not change the provider instance. After upgrading the images, run:
 
-  trowel provider edit kubernetes cluster --host-image ghcr.io/orchard-cde/orchard-grove-host:vX.Y.Z
+  trowel provider edit kubernetes cluster --host-image registry.example.com/orchard/grove-host:REPLACE_WITH_TAG
 {{- end }}

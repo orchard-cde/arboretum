@@ -281,13 +281,10 @@ Use a namespace that holds only groves. The chart accepts the release namespace,
 `pods/exec` rule would then let Trellis and Gateway run commands in every control-plane
 pod, and the label would admit privileged pods beside them.
 
-A release that includes the Kubernetes provider publishes the grove host image as
-`ghcr.io/orchard-cde/orchard-grove-host:vX.Y.Z`. Use the tag of the release your Trellis
-and Gateway images come from.
-
-If no such release covers your images, build it from the same Orchard checkout as them, for
-the node architecture (add `--platform linux/amd64` or `linux/arm64` if your workstation
-differs), test it, and push it where the cluster can pull it. In the Orchard checkout:
+Orchard publishes no grove host image. Build it from the same Orchard checkout as your
+Trellis and Gateway images, for the node architecture (add `--platform linux/amd64` or
+`linux/arm64` if your workstation differs, which then needs emulation), test it, and push it
+where the cluster can pull it. In the Orchard checkout:
 
 ```bash
 docker build -t registry.example.com/orchard/grove-host:REPLACE_WITH_TAG grove-host
@@ -303,12 +300,9 @@ neither. Run these with `trowel` pointed at this deployment (`--server` or
 
 ```bash
 trowel provider add kubernetes --name cluster --namespace orchard-groves \
-    --host-image ghcr.io/orchard-cde/orchard-grove-host:vX.Y.Z
+    --host-image registry.example.com/orchard/grove-host:REPLACE_WITH_TAG
 trowel provider default cluster
 ```
-
-With a locally built image, pass `registry.example.com/orchard/grove-host:REPLACE_WITH_TAG`
-to `--host-image` instead.
 
 If the cluster has no default StorageClass, `provider add` also needs
 `--storage-class REPLACE_WITH_STORAGE_CLASS`; without it grove volumes never bind.
@@ -335,12 +329,12 @@ contain `orchard` yields `<release>-orchard-<service>`.
 Trellis restarts with a short outage on `helm upgrade`: its Deployment uses the
 `Recreate` strategy because the knothole volume is ReadWriteOnce.
 
-`helm upgrade` does not change the provider instance, so with Kubernetes groves also point
-it at the grove host image that matches the new Trellis and Gateway images (or at your
-locally built one). `cluster` is the instance name used above:
+`helm upgrade` does not change the provider instance, so with Kubernetes groves also build
+the grove host image from the new Orchard checkout and point the instance at it. `cluster` is
+the instance name used above:
 
 ```bash
-trowel provider edit kubernetes cluster --host-image ghcr.io/orchard-cde/orchard-grove-host:vX.Y.Z
+trowel provider edit kubernetes cluster --host-image registry.example.com/orchard/grove-host:REPLACE_WITH_TAG
 ```
 
 On a Rancher-managed cluster the same commands apply: point `kubectl` and Helm at that
