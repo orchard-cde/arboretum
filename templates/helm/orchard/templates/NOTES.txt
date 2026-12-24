@@ -24,9 +24,19 @@ Gateway SSH is exposed by Service {{ include "orchard.svcName" (dict "ctx" . "co
 
 Kubernetes groves: Trellis and Gateway may work in namespace {{ .Values.groves.namespace }}.
 Grove pods are privileged, so a grove can take over its node. The namespace must admit
-privileged pods, and you still add the provider instance yourself:
+privileged pods, and you still add the provider instance yourself.
+
+No release publishes the grove host image yet. Build it from the Orchard checkout your
+Trellis and Gateway images come from, for the node architecture, and push it:
+
+  docker build -t <registry>/orchard-grove-host:<tag> grove-host
+  docker push <registry>/orchard-grove-host:<tag>
 
   trowel provider add kubernetes --name cluster --namespace {{ .Values.groves.namespace }} \
-      --host-image ghcr.io/orchard-cde/orchard-grove-host:vX.Y.Z
+      --host-image <registry>/orchard-grove-host:<tag>
   trowel provider default cluster
+
+A release that includes the Kubernetes provider publishes the image as
+ghcr.io/orchard-cde/orchard-grove-host:vX.Y.Z. If the cluster has no default
+StorageClass, also pass --storage-class <name> to provider add.
 {{- end }}

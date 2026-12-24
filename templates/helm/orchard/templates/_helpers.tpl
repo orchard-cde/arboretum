@@ -36,9 +36,16 @@ app.kubernetes.io/component: {{ .component }}
 {{- printf "http://%s:%v" (include "orchard.svcName" (dict "ctx" . "component" "fence")) .Values.fence.port -}}
 {{- end -}}
 
-{{/* "true" when Kubernetes groves are enabled; dig tolerates a null groves map. */}}
+{{/*
+"true" when Kubernetes groves are enabled; dig tolerates a null groves map. This grants
+privileges, so a non-boolean fails: the string "false" would otherwise enable them.
+*/}}
 {{- define "orchard.grovesEnabled" -}}
-{{- if dig "enabled" false (default dict .Values.groves) -}}true{{- end -}}
+{{- $enabled := dig "enabled" false (default dict .Values.groves) -}}
+{{- if not (kindIs "bool" $enabled) -}}
+{{- fail (printf "groves.enabled must be true or false, not a %s" (kindOf $enabled)) -}}
+{{- end -}}
+{{- if $enabled -}}true{{- end -}}
 {{- end -}}
 
 {{/*

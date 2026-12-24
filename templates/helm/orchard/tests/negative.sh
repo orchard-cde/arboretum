@@ -66,6 +66,18 @@ override() {
 
 override "database.url bad scheme" "must start with jdbc:postgresql://" "trellis: {database: {url: 'postgresql://db/orchard'}}"
 override "groves without namespace" "groves.namespace is required" "groves: {enabled: true, namespace: ''}"
+# Enabling groves grants privileges, so only a real boolean may decide it. A string
+# "false" (as --set-string gives) is truthy to a template.
+for v in "'false'" "'true'" 0 1; do
+  override "groves.enabled=$v" "groves.enabled must be true or false" "groves: {enabled: $v, namespace: g}"
+done
+if helm template orchard "$chart" -f "$chart/values.example.yaml" --set-string groves.enabled=false >/dev/null 2>"$tmp/err"; then
+  echo "--set-string groves.enabled=false: SUCCEEDED (expected failure)"; fail=1
+elif ! grep -qF "groves.enabled must be true or false" "$tmp/err"; then
+  echo "--set-string groves.enabled=false: failed for the WRONG reason: $(cat "$tmp/err")"; fail=1
+else
+  echo "--set-string groves.enabled=false: FAILED AS EXPECTED"
+fi
 for svc in trellis canopy fence gateway; do
   override "$svc: null" "$svc.image.repository is required" "$svc: null"
 done

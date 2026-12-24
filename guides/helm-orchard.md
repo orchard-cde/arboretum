@@ -245,8 +245,8 @@ plane's Services directly, bypassing the Ingress (see Known open items on
 forwarded-header trust and native Trellis authentication).
 
 Requirements: Trellis and Gateway images built from an Orchard version with the
-Kubernetes provider (v0.8.0 and earlier do not have it), a default StorageClass or one
-named on the provider instance, and an API server that serves the `v5.channel.k8s.io`
+Kubernetes provider (v0.8.0 and earlier do not have it), a grove host image (below), a
+default StorageClass or one named on the provider instance, and an API server that serves the `v5.channel.k8s.io`
 exec protocol.
 
 The chart does not create the grove namespace. Create it before installing, and let it
@@ -280,20 +280,36 @@ Use a namespace that holds only groves. The chart accepts the release namespace,
 `pods/exec` rule would then let Trellis and Gateway run commands in every control-plane
 pod, and the label would admit privileged pods beside them.
 
+No release publishes the grove host image yet. Until one includes the Kubernetes
+provider, build it from the same Orchard checkout as your Trellis and Gateway images, for
+the node architecture (add `--platform linux/amd64` or `linux/arm64` if your workstation
+differs), test it, and push it where the cluster can pull it. In the Orchard checkout:
+
+```bash
+docker build -t registry.example.com/orchard/grove-host:REPLACE_WITH_TAG grove-host
+sh grove-host/test.sh registry.example.com/orchard/grove-host:REPLACE_WITH_TAG
+docker push registry.example.com/orchard/grove-host:REPLACE_WITH_TAG
+```
+
+`test.sh` needs a privileged container and network access. Releases that include the
+provider publish the image as `ghcr.io/orchard-cde/orchard-grove-host:vX.Y.Z`; pass that
+to `--host-image` instead, matching the release your images come from.
+
 After the install, add the provider instance and make it the default. The chart does
 neither. Run these with `trowel` pointed at this deployment (`--server` or
 `ORCHARD_SERVER_URL`) and signed in:
 
 ```bash
 trowel provider add kubernetes --name cluster --namespace orchard-groves \
-    --host-image ghcr.io/orchard-cde/orchard-grove-host:vX.Y.Z
+    --host-image registry.example.com/orchard/grove-host:REPLACE_WITH_TAG
 trowel provider default cluster
 ```
 
-Replace `vX.Y.Z` with the release your images come from. Leave `--kubeconfig` unset, so
-Trellis uses its pod's ServiceAccount, and keep `--namespace` equal to
-`groves.namespace`: the Roles grant nothing anywhere else. Gateway takes no provider
-settings; it serves SSH to groves of this cluster with its own ServiceAccount.
+If the cluster has no default StorageClass, `provider add` also needs
+`--storage-class REPLACE_WITH_STORAGE_CLASS`; without it grove volumes never bind.
+Leave `--kubeconfig` unset, so Trellis uses its pod's ServiceAccount, and keep
+`--namespace` equal to `groves.namespace`: the Roles grant nothing anywhere else.
+Gateway takes no provider settings; it serves SSH to groves of this cluster with its own ServiceAccount.
 
 `helm uninstall` removes the Roles and ServiceAccounts, not the namespace or the grove
 pods and volumes in it. Clear groves before uninstalling.

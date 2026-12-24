@@ -357,6 +357,10 @@ lacks "groves off" "$(cat "$tmp/nogroves.yaml")" "serviceAccountName"
 render --set groves=null > "$tmp/nullgroves.yaml"
 lacks "groves null" "$(cat "$tmp/nullgroves.yaml")" "automountServiceAccountToken: true"
 
+# Negative control for the boolean guard in negative.sh: a real false renders, without grants.
+r=$(render --set fence.signingKey.existingSecret=my-jwk --set groves.enabled=false)
+lacks "groves.enabled=false" "$r" "kind: Role"
+
 # A release name without "orchard" in it, so <release>-orchard-<svc> is exercised.
 helm template dev "$chart" -n control -f "$chart/values.example.yaml" \
   --set fence.signingKey.existingSecret=my-jwk \
@@ -415,6 +419,9 @@ done
 notes() { helm install dev "$chart" --dry-run=client -n control -f "$chart/values.example.yaml" "$@" | sed -n '/^NOTES:/,$p'; }
 on=$(notes --set groves.enabled=true --set groves.namespace=my-groves)
 if printf '%s\n' "$on" | grep -qF 'namespace my-groves'; then echo "ok   NOTES print the groves namespace"; else echo "FAIL NOTES lack the groves namespace"; fail=1; fi
+for w in 'docker build' '--storage-class'; do
+  if printf '%s\n' "$on" | grep -qF -- "$w"; then echo "ok   NOTES mention $w"; else echo "FAIL NOTES lack $w"; fail=1; fi
+done
 off=$(notes)
 if [ -n "$off" ]; then lacks "NOTES groves off" "$off" "grove"; else echo "FAIL NOTES empty"; fail=1; fi
 
