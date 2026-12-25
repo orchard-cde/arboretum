@@ -349,7 +349,8 @@ if [ -z "$n" ]; then echo "ok   deployment extractor negative control"; else ech
 # The default render keeps the signing-key Job's Role; naming an existing Secret
 # removes it, so any Role left would be a groves one.
 render --set fence.signingKey.existingSecret=my-jwk > "$tmp/nogroves.yaml"
-for k in Role RoleBinding ClusterRole ClusterRoleBinding ServiceAccount Namespace NetworkPolicy; do
+for k in Role RoleBinding ClusterRole ClusterRoleBinding ServiceAccount Namespace NetworkPolicy \
+  ValidatingAdmissionPolicy ValidatingAdmissionPolicyBinding; do
   n=$(grep -c "^kind: $k\$" "$tmp/nogroves.yaml" || true)
   if [ "$n" = 0 ]; then echo "ok   groves off: no $k"; else echo "FAIL groves off: $n $k"; fail=1; fi
 done
@@ -380,28 +381,26 @@ pods=$(rule pods create get list delete)
 claims=$(rule persistentvolumeclaims create get update delete)
 events=$(rule events list)
 exec_=$(rule pods/exec create get)
-# role <component> <suffix> <namespace> <rules>
+# role <component> <rules>
 role() {
   name=dev-orchard-$1
-  role=$(doc "$tmp/groves.yaml" ClusterRole "$name-$2")
-  lacks "$1 $2 ClusterRole" "$role" "namespace:"
-  lacks "$1 $2 ClusterRole" "$role" "aggregationRule"
-  same "$1 $2 ClusterRole rules" "$4" "$(rules "$role")"
-  rb=$(doc "$tmp/groves.yaml" RoleBinding "$name-$2")
-  inb "$1 $2 RoleBinding namespace" "$rb" "namespace: $3"
-  inb "$1 $2 roleRef" "$(blk "$rb" "roleRef:" 1)" "kind: ClusterRole"
-  inb "$1 $2 roleRef" "$(blk "$rb" "roleRef:" 1)" "name: $name-$2"
-  same "$1 $2 RoleBinding subject" "  - kind: ServiceAccount
+  role=$(doc "$tmp/groves.yaml" ClusterRole "$name-groves")
+  lacks "$1 ClusterRole" "$role" "namespace:"
+  lacks "$1 ClusterRole" "$role" "aggregationRule"
+  same "$1 ClusterRole rules" "$2" "$(rules "$role")"
+  rb=$(doc "$tmp/groves.yaml" RoleBinding "$name-groves")
+  inb "$1 RoleBinding namespace" "$rb" "namespace: my-groves"
+  inb "$1 roleRef" "$(blk "$rb" "roleRef:" 1)" "kind: ClusterRole"
+  inb "$1 roleRef" "$(blk "$rb" "roleRef:" 1)" "name: $name-groves"
+  same "$1 RoleBinding subject" "  - kind: ServiceAccount
     name: $name
     namespace: control" "$(printf '%s\n' "$rb" | awk '/^subjects:/ { on = 1; next } /^[^ ]/ { on = 0 } on && NF')"
 }
-role trellis groves my-groves "$pods
+role trellis "$pods
 $claims
 $events
 $exec_"
-role trellis builds my-groves-build "$pods
-$exec_"
-role gateway groves my-groves "$exec_"
+role gateway "$exec_"
 for svc in trellis gateway; do
   name=dev-orchard-$svc
   d=$(dep_doc "$tmp/groves.yaml" "$name")
@@ -411,27 +410,31 @@ for svc in trellis gateway; do
   inb "$svc token mounted" "$d" "automountServiceAccountToken: true"
 done
 
-for ns in my-groves:baseline my-groves-build:privileged; do
-  d=$(doc "$tmp/groves.yaml" Namespace "${ns%:*}")
-  inb "Namespace ${ns%:*}" "$d" "pod-security.kubernetes.io/enforce: ${ns#*:}"
-  inb "Namespace ${ns%:*}" "$d" "helm.sh/resource-policy: keep"
-done
+d=$(doc "$tmp/groves.yaml" Namespace my-groves)
+inb "Namespace" "$d" 'orchard.org/groves: "true"'
+inb "Namespace" "$d" "pod-security.kubernetes.io/enforce: privileged"
+inb "Namespace" "$d" "helm.sh/resource-policy: keep"
 
-np=$(doc "$tmp/groves.yaml" NetworkPolicy dev-orchard-build-pods)
-inb "policy" "$np" "namespace: my-groves-build"
-inb "policy selects build pods" "$(blk "$np" "podSelector:" 1)" "orchard.dev/role: build"
+# The admission policy: the chart's copy of orchard's file, with only the keep annotation
+# added to each object. Helm's document separators, source comments and blank lines are
+# not compared.
+plain() { grep -v -e '^---$' -e '^# Source: ' -e '^$' "$@"; }
+helm template dev "$chart" -n control -f "$chart/values.example.yaml" \
+  --set groves.enabled=true -s templates/groves-admission-policy.yaml > "$tmp/vap.yaml"
+same "admission policy matches the file" "$(plain "$chart/files/grove-admission-policy.yaml")" \
+  "$(plain "$tmp/vap.yaml" | grep -v -e '^  annotations:$' -e '^    helm.sh/resource-policy: keep$')"
+n=$(grep -c '^    helm.sh/resource-policy: keep$' "$tmp/vap.yaml" || true)
+if [ "$n" = 2 ]; then echo "ok   admission policy and binding kept"; else echo "FAIL keep annotations: $n"; fail=1; fi
+r=$(render --set groves.enabled=true --set groves.createAdmissionPolicy=false)
+lacks "createAdmissionPolicy=false" "$r" "kind: ValidatingAdmissionPolicy"
+
+np=$(doc "$tmp/groves.yaml" NetworkPolicy dev-orchard-plant-pods)
+inb "policy" "$np" "namespace: my-groves"
+inb "policy selects plant pods" "$(blk "$np" "podSelector:" 1)" "orchard.org/role: plant"
 inb "policy types" "$np" 'policyTypes: ["Ingress", "Egress"]'
-# The whole of each direction, so that an extra peer or port fails.
-same "policy ingress" '    - from:
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: my-groves
-          podSelector:
-            matchLabels:
-              orchard.dev/role: unpack
-      ports:
-        - protocol: TCP
-          port: 8080' "$(printf '%s\n' "$np" | awk '/^  egress:/ { on = 0 } on && NF; /^  ingress:/ { on = 1 }')"
+# Ingress is restricted and has no rule: plant pods accept no connections.
+lacks "policy ingress" "$np" "ingress:"
+# The whole of egress, so that an extra peer or port fails.
 same "policy egress" '    - ports:
         - protocol: UDP
           port: 53
@@ -454,14 +457,11 @@ same "policy egress" '    - ports:
 
 over=$(helm template dev "$chart" -n control -f "$chart/values.example.yaml" \
   --set groves.enabled=true --set 'groves.namespaces[0].name=my-groves' \
-  --set 'groves.namespaces[0].buildNamespace=my-builds' \
   --set groves.createNamespaces=false --set 'groves.networkPolicy.blockedCIDRs={203.0.113.0/24}')
-np=$(printf '%s\n' "$over" | doc /dev/stdin NetworkPolicy dev-orchard-build-pods)
-inb "policy buildNamespace override" "$np" "namespace: my-builds"
+np=$(printf '%s\n' "$over" | doc /dev/stdin NetworkPolicy dev-orchard-plant-pods)
 inb "policy CIDR override" "$np" "- 203.0.113.0/24"
 lacks "policy CIDR override" "$np" "10.0.0.0/8"
 lacks "createNamespaces=false" "$over" "kind: Namespace"
-inb "builds RoleBinding buildNamespace override" "$(printf '%s\n' "$over" | doc /dev/stdin RoleBinding dev-orchard-trellis-builds)" "namespace: my-builds"
 for svc in canopy fence; do
   d=$(dep_doc "$tmp/groves.yaml" "dev-orchard-$svc")
   inb "$svc groves on, no token" "$d" "automountServiceAccountToken: false"
@@ -474,19 +474,22 @@ count() { # count <label> <rendered-file> <kind:n>...
     if [ "$n" = "${kn#*:}" ]; then echo "ok   $label: $n ${kn%:*}"; else echo "FAIL $label: ${kn%:*} want ${kn#*:} got $n"; fail=1; fi
   done
 }
-count "one namespace" "$tmp/groves.yaml" Role:0 RoleBinding:3 ServiceAccount:2 ClusterRole:3 ClusterRoleBinding:0 Namespace:2 NetworkPolicy:1
+count "one namespace" "$tmp/groves.yaml" Role:0 RoleBinding:2 ServiceAccount:2 ClusterRole:2 ClusterRoleBinding:0 Namespace:1 NetworkPolicy:1 \
+  ValidatingAdmissionPolicy:1 ValidatingAdmissionPolicyBinding:1
 
 # An empty list is valid: the ClusterRoles, bound nowhere.
 helm template dev "$chart" -n control -f "$chart/values.example.yaml" \
   --set fence.signingKey.existingSecret=my-jwk \
   --set groves.enabled=true --set-json 'groves.namespaces=[]' > "$tmp/nons.yaml"
-count "no namespaces" "$tmp/nons.yaml" Role:0 RoleBinding:0 ServiceAccount:2 ClusterRole:3 ClusterRoleBinding:0 Namespace:0 NetworkPolicy:0
+count "no namespaces" "$tmp/nons.yaml" Role:0 RoleBinding:0 ServiceAccount:2 ClusterRole:2 ClusterRoleBinding:0 Namespace:0 NetworkPolicy:0 \
+  ValidatingAdmissionPolicy:1 ValidatingAdmissionPolicyBinding:1
 
-# Two entries: everything per entry, each policy admitting only its own grove namespace.
+# Two entries: everything per entry, the admission policy once.
 helm template dev "$chart" -n control -f "$chart/values.example.yaml" \
   --set fence.signingKey.existingSecret=my-jwk --set groves.enabled=true \
-  --set-json 'groves.namespaces=[{"name":"a"},{"name":"b","buildNamespace":"bb"}]' > "$tmp/two.yaml"
-count "two namespaces" "$tmp/two.yaml" RoleBinding:6 ClusterRole:3 ClusterRoleBinding:0 Namespace:4 NetworkPolicy:2
+  --set-json 'groves.namespaces=[{"name":"a"},{"name":"b"}]' > "$tmp/two.yaml"
+count "two namespaces" "$tmp/two.yaml" RoleBinding:4 ClusterRole:2 ClusterRoleBinding:0 Namespace:2 NetworkPolicy:2 \
+  ValidatingAdmissionPolicy:1 ValidatingAdmissionPolicyBinding:1
 # bindings <rendered-file>: "namespace role" for each RoleBinding.
 bindings() {
   awk '
@@ -499,28 +502,27 @@ bindings() {
 }
 same "two namespaces bindings" "a dev-orchard-gateway-groves
 a dev-orchard-trellis-groves
-a-build dev-orchard-trellis-builds
 b dev-orchard-gateway-groves
-b dev-orchard-trellis-groves
-bb dev-orchard-trellis-builds" "$(bindings "$tmp/two.yaml")"
-same "two namespaces policies" "a-build a
-bb b" "$(awk '/^kind: NetworkPolicy$/ { on = 1 } on && /^  namespace: / { ns = $2 } on && /kubernetes.io\/metadata.name: / { print ns, $2; on = 0 }' "$tmp/two.yaml" | LC_ALL=C sort)"
+b dev-orchard-trellis-groves" "$(bindings "$tmp/two.yaml")"
+same "two namespaces policies" "a
+b" "$(awk '/^kind: NetworkPolicy$/ { on = 1 } on && /^  namespace: / { print $2; on = 0 }' "$tmp/two.yaml" | LC_ALL=C sort)"
 
 # NOTES are printed by install only; a client dry run needs no cluster.
 notes() { helm install dev "$chart" --dry-run=client -n control -f "$chart/values.example.yaml" "$@" | sed -n '/^NOTES:/,$p'; }
 has() { # has <label> <text> <fixed-string>
   if printf '%s\n' "$2" | grep -qF -- "$3"; then echo "ok   $1 '$3'"; else echo "FAIL $1 missing '$3'"; fail=1; fi
 }
-on=$(notes --set groves.enabled=true --set-json 'groves.namespaces=[{"name":"a"},{"name":"b","buildNamespace":"bb"}]')
-has NOTES "$on" 'a (builds in a-build)'
-has NOTES "$on" 'b (builds in bb)'
+on=$(notes --set groves.enabled=true --set-json 'groves.namespaces=[{"name":"a"},{"name":"b"}]')
 has NOTES "$on" 'trowel provider add kubernetes --name a --namespace a'
-has NOTES "$on" 'trowel provider add kubernetes --name b --namespace b --build-namespace bb'
+has NOTES "$on" 'trowel provider add kubernetes --name b --namespace b'
+has NOTES "$on" 'trowel provider default a'
 has NOTES "$on" '--storage-class'
+has NOTES "$on" 'installed the admission policy'
 lacks "NOTES createNamespaces" "$on" 'did not create'
-on=$(notes --set groves.enabled=true --set groves.createNamespaces=false --set-json 'groves.namespaces=[{"name":"a"}]')
-has "NOTES createNamespaces=false" "$on" 'kubectl label namespace a pod-security.kubernetes.io/enforce=baseline'
-has "NOTES createNamespaces=false" "$on" 'kubectl label namespace a-build pod-security.kubernetes.io/enforce=privileged'
+on=$(notes --set groves.enabled=true --set groves.createNamespaces=false --set groves.createAdmissionPolicy=false \
+  --set-json 'groves.namespaces=[{"name":"a"}]')
+has "NOTES createNamespaces=false" "$on" 'kubectl label namespace a orchard.org/groves=true pod-security.kubernetes.io/enforce=privileged'
+has "NOTES createAdmissionPolicy=false" "$on" 'did not install the admission policy'
 on=$(notes --set groves.enabled=true --set-json 'groves.namespaces=[]')
 has "NOTES no namespaces" "$on" 'groves.namespaces is empty'
 has "NOTES no namespaces" "$on" 'trowel provider add kubernetes --name my-groves --namespace my-groves'
@@ -533,10 +535,8 @@ hand=$(helm install orchard "$chart" --dry-run=client -n orchard -f "$chart/valu
 helm template orchard "$chart" -n orchard -f "$chart/values.example.yaml" \
   --set fence.signingKey.existingSecret=my-jwk \
   --set groves.enabled=true --set 'groves.namespaces[0].name=my-groves' > "$tmp/hand.yaml"
-for ns in my-groves:baseline my-groves-build:privileged; do
-  has "by hand" "$hand" "kubectl create namespace ${ns%:*}"
-  has "by hand" "$hand" "kubectl label namespace ${ns%:*} pod-security.kubernetes.io/enforce=${ns#*:}"
-done
+has "by hand" "$hand" "kubectl create namespace my-groves"
+has "by hand" "$hand" "kubectl label namespace my-groves orchard.org/groves=true pod-security.kubernetes.io/enforce=privileged"
 # One command per rendered RoleBinding: namespace, name, ClusterRole and subject.
 wanted=$(awk '
   function flush() {
@@ -554,7 +554,7 @@ wanted=$(awk '
   END { flush() }' "$tmp/hand.yaml" | LC_ALL=C sort)
 same "by hand rolebindings" "$wanted" "$(printf '%s\n' "$hand" | grep '^kubectl create rolebinding' | LC_ALL=C sort)"
 # The NetworkPolicy, apart from the chart's labels.
-rendered=$(doc "$tmp/hand.yaml" NetworkPolicy orchard-build-pods | awk '/^  labels:/ { skip = 1; next } skip && /^    / { next } { skip = 0 } /^#/ { next } NF')
+rendered=$(doc "$tmp/hand.yaml" NetworkPolicy orchard-plant-pods | awk '/^  labels:/ { skip = 1; next } skip && /^    / { next } { skip = 0 } /^#/ { next } NF')
 same "by hand NetworkPolicy" "$rendered" "$(printf '%s\n' "$hand" | sed -n "/<<'EOF'\$/,/^EOF\$/p" | sed '1d;$d')"
 same "guide by-hand commands match NOTES" "$hand" "$(manual < "$chart/../../../guides/helm-orchard.md")"
 

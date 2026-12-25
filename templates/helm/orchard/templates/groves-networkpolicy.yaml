@@ -1,11 +1,11 @@
 {{- /*
-Build pods run a repository's Dockerfile. Only the unpack pod may fetch the built image
-from them, and they reach DNS and addresses outside groves.networkPolicy.blockedCIDRs.
-The pod labels are the provider's (GrovePodSpec). NOTES prints the same policy for a
-namespace set up by hand.
-Call with (dict "ctx" . "grove" <namespace> "build" <namespace> "labels" <bool>).
+Plant pods run a repository's code: its Dockerfile and initializeCommand. They accept no
+connections, and reach DNS and addresses outside groves.networkPolicy.blockedCIDRs. Grove
+pods are not selected. The pod label is the provider's (GrovePodSpec). NOTES prints the
+same policy for a namespace set up by hand.
+Call with (dict "ctx" . "namespace" <namespace> "labels" <bool>).
 */ -}}
-{{- define "orchard.buildPolicy" -}}
+{{- define "orchard.plantPolicy" -}}
 {{- $v4 := list }}
 {{- $v6 := list }}
 {{- range .ctx.Values.groves.networkPolicy.blockedCIDRs }}
@@ -18,8 +18,8 @@ Call with (dict "ctx" . "grove" <namespace> "build" <namespace> "labels" <bool>)
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: {{ include "orchard.fullname" .ctx }}-build-pods
-  namespace: {{ .build }}
+  name: {{ include "orchard.fullname" .ctx }}-plant-pods
+  namespace: {{ .namespace }}
   {{- if .labels }}
   labels:
     {{- include "orchard.labels" .ctx | nindent 4 }}
@@ -27,19 +27,8 @@ metadata:
 spec:
   podSelector:
     matchLabels:
-      orchard.dev/role: build
+      orchard.org/role: plant
   policyTypes: ["Ingress", "Egress"]
-  ingress:
-    - from:
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: {{ .grove }}
-          podSelector:
-            matchLabels:
-              orchard.dev/role: unpack
-      ports:
-        - protocol: TCP
-          port: 8080
   egress:
     - ports:
         - protocol: UDP
@@ -61,8 +50,8 @@ spec:
             {{- end }}
 {{- end -}}
 {{- if eq (include "orchard.grovesEnabled" .) "true" }}
-{{- range $entry := include "orchard.groveNamespaces" . | fromJsonArray }}
+{{- range $namespace := include "orchard.groveNamespaces" . | fromJsonArray }}
 ---
-{{ include "orchard.buildPolicy" (dict "ctx" $ "grove" $entry.name "build" $entry.build "labels" true) }}
+{{ include "orchard.plantPolicy" (dict "ctx" $ "namespace" $namespace "labels" true) }}
 {{- end }}
 {{- end }}

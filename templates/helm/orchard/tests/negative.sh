@@ -70,15 +70,11 @@ ns_override() { # ns_override <name> <expected message> <groves.namespaces>
 }
 ns_override "namespaces not a list" "groves.namespaces must be a list" "g"
 ns_override "entry not a map" "must be a map with a name" "[g]"
-ns_override "entry without name" "needs a name" "[{buildNamespace: b}]"
-ns_override "build namespace equals grove namespace" "g is used more than once" "[{name: g, buildNamespace: g}]"
-ns_override "namespace listed twice" "g is used more than once" "[{name: g}, {name: g, buildNamespace: b}]"
-ns_override "build namespace shared" "b is used more than once" "[{name: g, buildNamespace: b}, {name: h, buildNamespace: b}]"
-ns_override "namespace is another's build namespace" "g-build is used more than once" "[{name: g}, {name: g-build}]"
+ns_override "entry without name" "needs a name" "[{other: b}]"
+ns_override "namespace listed twice" "g is used more than once" "[{name: g}, {name: g}]"
 ns_override "groves in the release namespace" "default is the release namespace" "[{name: default}]"
-ns_override "builds in the release namespace" "default is the release namespace" "[{name: g, buildNamespace: default}]"
-ns_override "build namespace too long" "longer than 63 characters" "[{name: $(printf 'g%.0s' $(seq 58))}]"
 override "createNamespaces string" "groves.createNamespaces must be true or false" "groves: {enabled: true, createNamespaces: 'false'}"
+override "createAdmissionPolicy string" "groves.createAdmissionPolicy must be true or false" "groves: {enabled: true, createAdmissionPolicy: 'false'}"
 override "blockedCIDRs null" "blockedCIDRs must be a list" "groves: {enabled: true, namespaces: [], networkPolicy: {blockedCIDRs: null}}"
 # Enabling groves grants privileges, so only a real boolean may decide it. A string
 # "false" (as --set-string gives) is truthy to a template.

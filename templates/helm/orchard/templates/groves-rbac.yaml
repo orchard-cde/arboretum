@@ -1,5 +1,5 @@
 {{- /*
-Lets Trellis work in grove and build namespaces, and Gateway run commands in grove pods.
+Lets Trellis work in grove namespaces, and Gateway run commands in grove pods.
 The ClusterRoles grant nothing by themselves: a RoleBinding in a namespace does, one set
 for each of groves.namespaces (or made by hand, see NOTES). Never a ClusterRoleBinding.
 The rules are the calls the Kubernetes provider and Gateway make.
@@ -21,11 +21,10 @@ metadata:
     app.kubernetes.io/component: {{ $component }}
 automountServiceAccountToken: false
 {{- end }}{{- range $role := list
-      (dict "component" "trellis" "suffix" "groves" "key" "name" "rules" (list $pods $claims $events $exec))
-      (dict "component" "trellis" "suffix" "builds" "key" "build" "rules" (list $pods $exec))
-      (dict "component" "gateway" "suffix" "groves" "key" "name" "rules" (list $exec)) }}
+      (dict "component" "trellis" "rules" (list $pods $claims $events $exec))
+      (dict "component" "gateway" "rules" (list $exec)) }}
 {{- $account := include "orchard.svcName" (dict "ctx" $ "component" $role.component) }}
-{{- $name := printf "%s-%s" $account $role.suffix }}
+{{- $name := printf "%s-groves" $account }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
@@ -42,7 +41,7 @@ apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
   name: {{ $name }}
-  namespace: {{ get $namespace $role.key }}
+  namespace: {{ $namespace }}
   labels:
     {{- include "orchard.labels" $ | nindent 4 }}
     app.kubernetes.io/component: {{ $role.component }}

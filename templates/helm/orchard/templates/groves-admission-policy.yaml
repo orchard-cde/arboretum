@@ -1,0 +1,10 @@
+{{- /*
+files/grove-admission-policy.yaml is a byte-for-byte copy of orchard's
+deploy/kubernetes/grove-admission-policy.yaml: change it there, then copy it here
+(tests/policy-drift.sh compares the two). The only addition made here keeps both objects
+on uninstall: the grove namespaces are kept too, at Pod Security privileged, and only this
+policy confines the pods in them.
+*/ -}}
+{{- if and (eq (include "orchard.grovesEnabled" .) "true") .Values.groves.createAdmissionPolicy }}
+{{ .Files.Get "files/grove-admission-policy.yaml" | replace "\nmetadata:\n  name: orchard-grove-baseline\n" "\nmetadata:\n  name: orchard-grove-baseline\n  annotations:\n    helm.sh/resource-policy: keep\n" }}
+{{- end }}

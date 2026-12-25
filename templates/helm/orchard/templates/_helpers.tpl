@@ -49,8 +49,7 @@ privileges, so a non-boolean fails: the string "false" would otherwise enable th
 {{- end -}}
 
 {{/*
-groves.namespaces, validated, as a JSON list of {name, build}. An unset build namespace
-takes the provider's own default. All namespaces in the list must differ.
+groves.namespaces, validated, as a JSON list of names. All of them must differ.
 */}}
 {{- define "orchard.groveNamespaces" -}}
 {{- $entries := dig "namespaces" (list) .Values.groves -}}
@@ -64,20 +63,14 @@ takes the provider's own default. All namespaces in the list must differ.
 {{- fail "each entry of groves.namespaces must be a map with a name" -}}
 {{- end -}}
 {{- $name := required "every entry of groves.namespaces needs a name" $entry.name -}}
-{{- $build := default (printf "%s-build" $name) $entry.buildNamespace -}}
-{{- if gt (len $build) 63 -}}
-{{- fail (printf "groves.namespaces: build namespace %s is longer than 63 characters: set a shorter buildNamespace" $build) -}}
+{{- if eq $name $.Release.Namespace -}}
+{{- fail (printf "groves.namespaces: %s is the release namespace" $name) -}}
 {{- end -}}
-{{- range $namespace := list $name $build -}}
-{{- if eq $namespace $.Release.Namespace -}}
-{{- fail (printf "groves.namespaces: %s is the release namespace" $namespace) -}}
+{{- if hasKey $seen $name -}}
+{{- fail (printf "groves.namespaces: %s is used more than once" $name) -}}
 {{- end -}}
-{{- if hasKey $seen $namespace -}}
-{{- fail (printf "groves.namespaces: %s is used more than once" $namespace) -}}
-{{- end -}}
-{{- $_ := set $seen $namespace true -}}
-{{- end -}}
-{{- $out = append $out (dict "name" $name "build" $build) -}}
+{{- $_ := set $seen $name true -}}
+{{- $out = append $out $name -}}
 {{- end -}}
 {{- toJson $out -}}
 {{- end -}}
@@ -107,8 +100,10 @@ default in values.yaml are covered by the --set cases there.
 {{- $_ := required "trellis.knothole.storage is required" (dig "knothole" "storage" "" (default dict .Values.trellis)) -}}
 {{- if eq (include "orchard.grovesEnabled" .) "true" -}}
 {{- $_ := include "orchard.groveNamespaces" . -}}
-{{- if not (kindIs "bool" .Values.groves.createNamespaces) -}}
-{{- fail "groves.createNamespaces must be true or false" -}}
+{{- range $key := list "createNamespaces" "createAdmissionPolicy" -}}
+{{- if not (kindIs "bool" (index $.Values.groves $key)) -}}
+{{- fail (printf "groves.%s must be true or false" $key) -}}
+{{- end -}}
 {{- end -}}
 {{- if not (kindIs "slice" (dig "networkPolicy" "blockedCIDRs" "unset" .Values.groves)) -}}
 {{- fail "groves.networkPolicy.blockedCIDRs must be a list" -}}
