@@ -91,6 +91,7 @@ f=$(cm_data "$tmp/default.yaml" orchard-fence)
 check fence "$f" FENCE_PORT 7779
 check fence "$f" FENCE_ISSUER https://orchard.example.internal/auth
 check fence "$f" FENCE_REDIRECT_URI https://orchard.example.internal/login/oauth2/code/fence
+check fence "$f" FENCE_POST_LOGOUT_REDIRECT_URI https://orchard.example.internal/
 check fence "$f" SERVER_SERVLET_CONTEXT_PATH /auth
 nonempty fence "$f" FENCE_CLIENT_ID
 check fence "$f" $fwd framework
@@ -287,7 +288,10 @@ done
 lacks canopy "$k" "secretRef"
 lacks canopy "$k" "secretName"
 lacks canopy "$k" "orchard-trellis-secrets"
-lacks canopy "$k" "orchard-fence-secrets"
+sec=$(blk "$(blk "$k" "- name: ORCHARD_FENCE_CLIENT_SECRET" 1)" "secretKeyRef:" 1)
+inb "canopy client secret" "$sec" "name: orchard-fence-secrets"
+inb "canopy client secret" "$sec" "key: FENCE_CLIENT_SECRET"
+lacks canopy "$k" "FENCE_GATEWAY_CLIENT_SECRET"
 lacks canopy "$k" "orchard-gateway-secrets"
 
 f=$(dep_doc "$tmp/default.yaml" orchard-fence)

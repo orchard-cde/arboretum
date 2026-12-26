@@ -1,5 +1,5 @@
 ---
-trellis_version: v0.7.0
+trellis_version: v0.9.0
 orchard_artifact_source: release
 local_artifacts_dir: ""
 trellis_port: 8080
@@ -13,16 +13,14 @@ orchard_arch_map:
   x86_64: amd64
   aarch64: arm64
 
-# --- Nursery (seedling VM provider) -------------------------------------
-# 'qemu' keeps the role generic for by-hand single-host installs. The AWS
-# OpenTofu template overrides this to 'aws' to enable the EC2 nursery.
+# The SSH endpoint Trellis writes into `trowel grove ssh-config`.
+trellis_gateway_ssh_host: "{{ orchard_public_origin | urlsplit('hostname') }}"
+trellis_gateway_ssh_port: 2222
+
+# --- Nursery ------------------------------------------------------------
+# Selects host setup only: 'qemu' installs QEMU, 'aws' stages the SSH key pair. Orchard
+# keeps provider instances in its database; add non-QEMU ones with `trowel provider add`.
 trellis_nursery_provider: qemu
-trellis_aws_nursery_region: ""
-trellis_aws_nursery_ami_id: ""
-trellis_aws_nursery_key_pair_name: ""
-trellis_aws_nursery_security_group_id: ""
-trellis_aws_nursery_subnet_id: ""
-trellis_aws_nursery_ip_mode: PRIVATE
 trellis_aws_nursery_ssh_key_path: "{{ orchard_home }}/.ssh/orchard_ed25519"
 # Public key content (not secret) — written verbatim to <ssh_key_path>.pub.
 trellis_aws_nursery_ssh_public_key: ""
@@ -30,9 +28,6 @@ trellis_aws_nursery_ssh_public_key: ""
 trellis_aws_nursery_ssh_key_src: ""
 
 # --- Authentication -----------------------------------------------------
-# JWT validation against the Fence issuer. On the Linux native release binary
-# these have no effect until orchard ships a native build that selects the
-# security chain at runtime (AOT froze the permissive one); jar-mode Trellis
-# honours them.
+# JWT validation against the Fence issuer.
 trellis_oauth2_enabled: true
 trellis_oauth2_issuer_uri: "{{ fence_issuer }}"

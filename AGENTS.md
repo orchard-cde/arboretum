@@ -51,10 +51,8 @@ Author every template as if the repo were already public:
   present), not a build — there's nothing to compile.
 - **Pin image references to released Orchard tags**, not floating tags, so a user
   deploying an old template gets a coherent image set.
-  - ⚠️ **Not yet available:** Orchard releases currently publish native-binary
-    tarballs, not registry images. A published-images pipeline is future work.
-    Until it lands, image-based templates are blocked on it — which is why the
-    repo ships scaffolding first.
+  - Orchard publishes images to `ghcr.io/orchard-cde`; the chart has no image
+    defaults, so the user supplies the tags.
 
 ## Keeping templates current
 

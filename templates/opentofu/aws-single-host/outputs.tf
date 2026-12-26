@@ -37,3 +37,22 @@ output "seedling_subnet_id" {
   description = "Private subnet id used for nursery seedlings (empty when the nursery is disabled)."
   value       = local.seedling_subnet_id != null ? local.seedling_subnet_id : ""
 }
+
+output "nursery_setup_commands" {
+  description = "Run these once, as a signed-in user, to add the EC2 nursery (empty when the nursery is disabled)."
+  value = var.enable_aws_nursery ? join("\n", [
+    "export ORCHARD_SERVER_URL=${local.public_origin}",
+    "trowel login",
+    join(" ", [
+      "trowel provider add aws-ec2 --name aws",
+      "--region ${var.region}",
+      "--ami-id ${nonsensitive(local.seedling_ami_id)}",
+      "--key-pair-name ${aws_key_pair.orchard[0].key_name}",
+      "--security-group-id ${aws_security_group.seedling[0].id}",
+      "--subnet-id ${local.seedling_subnet_id}",
+      "--ip-mode ${var.seedling_ip_mode}",
+      "--ssh-key-path /opt/orchard/.ssh/orchard_ed25519",
+    ]),
+    "trowel provider default aws",
+  ]) : ""
+}

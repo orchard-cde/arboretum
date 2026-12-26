@@ -3,13 +3,12 @@
 # release.yml) — kept as a literal, not a "{{ trellis_version }}" reference,
 # because fence.yml is a separate play from trellis.yml and role defaults
 # don't carry across plays. Bump alongside trellis_version.
-fence_version: v0.7.0
+fence_version: v0.9.0
 orchard_artifact_source: release
 local_artifacts_dir: ""
 fence_port: 7779
-# Bound by Fence but ignored by its public orchard-ui registration; kept for a
-# future confidential-client registration.
-fence_client_secret: "{{ lookup('ansible.builtin.password', orchard_secrets_dir ~ '/fence_client_secret', length=48, chars=['ascii_letters', 'digits']) }}"
+# Shared with the canopy role via orchard_ui_client_secret (common/defaults).
+fence_client_secret: "{{ orchard_ui_client_secret }}"
 # Shared with the gateway role via orchard_gateway_client_secret (common/defaults).
 fence_gateway_client_secret: "{{ orchard_gateway_client_secret }}"
 fence_google_client_id: ""

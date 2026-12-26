@@ -147,6 +147,19 @@
           - "'error=' not in _authorize.location"
         fail_msg: "Fence authorize did not return a code to the callback: {{ _authorize.location | default('none') }}"
 
+    - name: Complete the sign-in at Canopy's callback
+      ansible.builtin.uri:
+        url: "{{ _authorize.location }}"
+        headers:
+          Cookie: "{{ _login.set_cookie.split(';') | first }}"
+        status_code: 302
+      register: _callback
+
+    - name: Assert Canopy exchanged the code with Fence
+      ansible.builtin.assert:
+        that: "'error' not in _callback.location"
+        fail_msg: "Canopy could not exchange the code (client secret?): {{ _callback.location | default('none') }}"
+
     - name: Start browser sign-in with a Host that carries a port
       ansible.builtin.uri:
         url: http://localhost/oauth2/authorization/fence

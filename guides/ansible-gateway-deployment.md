@@ -43,9 +43,8 @@ Provide the secret to the playbook via the `gateway_oauth2_client_secret` Ansibl
 ### Network Ports
 
 - **Port 2222 (SSH):** Exposed to the network for cultivator SSH access. Ensure firewall rules allow inbound connections. Configure security groups / ufw / firewalld as needed.
-- **Port 8081 (Admin):** Used internally for health checks. The role sets no bind
-  address for it, so expect it to listen on every interface on Linux: block it at
-  the firewall. See the collection README for the other backend ports.
+- **Port 8081 (Admin):** Used internally for health checks. It listens on every
+  interface on Linux: block it at the firewall. See the collection README for the other backend ports.
 
 ## Deployment
 
