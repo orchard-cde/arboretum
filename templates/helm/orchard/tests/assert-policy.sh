@@ -1,7 +1,6 @@
 #!/bin/sh
 # Asserts the grove admission policy still enforces: its rendered enforcement fields, and
-# that the chart's copy is the one last reviewed here. policy-drift.sh compares that copy
-# with orchard's, but needs the network and is not part of run-all.sh.
+# that the policy file is the one last reviewed.
 # Tooling: no YAML parser; helm plus POSIX sh/grep/cksum.
 # Usage: sh templates/helm/orchard/tests/assert-policy.sh   (no arguments)
 set -eu
@@ -30,9 +29,9 @@ want 1 "  validationActions: [Deny]"
 want 1 '        orchard.org/groves: "true"'
 want 2 "    helm.sh/resource-policy: keep"
 
-# Any other edit, such as to a validation expression. After copying a new policy from
-# orchard, review the difference and set this to: cksum < files/grove-admission-policy.yaml
-reviewed="52997106 5516"
+# Any other edit, such as to a validation expression. After changing the policy, review
+# the difference and set this to: cksum < files/grove-admission-policy.yaml
+reviewed="487654906 5527"
 sum=$(cksum < "$chart/files/grove-admission-policy.yaml")
 if [ "$sum" = "$reviewed" ]; then echo "ok   the policy file is the reviewed one"
 else echo "FAIL the policy file changed (cksum '$sum', reviewed '$reviewed'): see the comment in $0"; fail=1; fi

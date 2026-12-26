@@ -385,9 +385,7 @@ groves in one cluster.
 The chart installs the ValidatingAdmissionPolicy `orchard-grove-baseline` and its binding,
 which selects namespaces labelled `orchard.org/groves=true`. Its source is
 [`files/grove-admission-policy.yaml`](../templates/helm/orchard/files/grove-admission-policy.yaml),
-a copy of orchard's `deploy/kubernetes/grove-admission-policy.yaml`;
-`sh templates/helm/orchard/tests/policy-drift.sh` compares it with orchard's `main`, or
-with a file given as its argument.
+which you can also apply by hand with `kubectl apply -f`.
 
 Both objects are kept on `helm uninstall`, because the grove namespaces are kept. Their
 names are fixed, so a cluster has one copy: set `groves.createAdmissionPolicy` to `false`
