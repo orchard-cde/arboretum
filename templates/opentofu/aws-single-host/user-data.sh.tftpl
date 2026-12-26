@@ -68,12 +68,6 @@ ansible-playbook collections/ansible_collections/orchard/cde/playbooks/site.yml 
   -e "orchard_public_origin=${public_origin}" \
 %{ if enable_aws_nursery ~}
   -e "trellis_nursery_provider=aws" \
-  -e "trellis_aws_nursery_region=${region}" \
-  -e "trellis_aws_nursery_ami_id=${seedling_ami_id}" \
-  -e "trellis_aws_nursery_key_pair_name=${seedling_key_pair_name}" \
-  -e "trellis_aws_nursery_security_group_id=${seedling_sg_id}" \
-  -e "trellis_aws_nursery_subnet_id=${seedling_subnet_id}" \
-  -e "trellis_aws_nursery_ip_mode=${seedling_ip_mode}" \
   -e "trellis_aws_nursery_ssh_key_path=${seedling_ssh_key_path}" \
   -e "trellis_aws_nursery_ssh_public_key=${seedling_public_key}" \
   -e "trellis_aws_nursery_ssh_key_src=$${NURSERY_KEY_SRC}" \

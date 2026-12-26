@@ -12,15 +12,14 @@ cluster with the chart at [`templates/helm/orchard/`](../templates/helm/orchard/
   inputs for all four services. The chart was installed once into a kind cluster with
   locally built v0.7.0 images, not the published ones; the OIDC discovery, authorize redirect, device flow, Trellis token validation
   and Canopy session endpoint were verified through the Ingress. TLS, the signing-key
-  generator Job, native Trellis, Gateway SSH and groves were not. Beyond that install the
+  generator Job, Gateway SSH and groves were not. v0.9.0 images have not been installed
+  with this chart. Beyond that install the
   chart is verified by rendering and assertions only
   (`sh templates/helm/orchard/tests/run-all.sh`). See Known open items for the limits.
 - The chart runs the control plane only and configures no provider; see Kubernetes groves
-  for adding one. A v0.7.0 native
-  Trellis image exits at startup in a pod (its QEMU startup runner is compiled in and
-  cannot be disabled). A v0.7.0 jar-mode image starts with
-  `ORCHARD_NURSERY_PROVIDER=container` supplied by the image. Orchard `main` after
-  PR #351 removes both limits.
+  for adding one.
+- **Browser sign-in does not yet work end to end**
+  ([#37](https://github.com/orchard-cde/arboretum/issues/37); see Known open items).
 - Every image reference in this guide is a placeholder (`registry.example.com/...`).
 
 ## Prerequisites
@@ -63,7 +62,7 @@ them afterwards.
 | Secret | Key | Use | Notes |
 |---|---|---|---|
 | Trellis | `SPRING_DATASOURCE_PASSWORD` | env var | the `orchard` role's password |
-| Fence | `FENCE_CLIENT_SECRET` | env var | |
+| Fence | `FENCE_CLIENT_SECRET` | env var | also given to Canopy as `ORCHARD_FENCE_CLIENT_SECRET` |
 | Fence | `FENCE_GATEWAY_CLIENT_SECRET` | env var | must equal Gateway's `GATEWAY_OAUTH2_CLIENT_SECRET` |
 | Fence | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | env vars | keys optional; values may be empty |
 | Gateway | `GATEWAY_OAUTH2_CLIENT_SECRET` | env var | must equal Fence's `FENCE_GATEWAY_CLIENT_SECRET` |
@@ -546,19 +545,15 @@ by `gateway.service.type`.
 - **Gateway internal SSH key.** The Ansible role sets `GATEWAY_INTERNAL_SSH_KEY_PATH`;
   the chart does not. Whether Gateway needs it at startup is unverified. The chart test
   asserting it is absent is deliberate, pending a test deployment.
-- **`/api` bypasses the Canopy BFF.** The Ingress cannot split on the `Authorization`
-  header, so browser calls to `/api` reach Trellis directly. With a jar-mode v0.7.0
-  Trellis (auth enforced), those same-origin calls carry only Canopy's session cookie, so
-  every UI data call after sign-in gets 401 and the UI shows no data. With a native
-  v0.7.0 Trellis (auth ignored, orchard #282 item 3), `/api` is served unauthenticated on
-  the public Ingress.
-- **Native Trellis ignores the auth toggle.** Orchard #282 item 3: the v0.7.0 native
-  binary serves `/api` unauthenticated despite `ORCHARD_SECURITY_OAUTH2_ENABLED=true`;
-  jar mode honours it.
+- **`/api` bypasses the Canopy BFF**
+  ([#37](https://github.com/orchard-cde/arboretum/issues/37)). The Ingress cannot split on
+  the `Authorization` header, so browser calls to `/api` reach Trellis with only Canopy's
+  session cookie. Trellis refuses them with 401 and the UI loops on sign-in. Routing
+  `/api` to Canopy instead would break `trowel`, because Canopy replaces a client's token.
 - **First browser sign-in can fail once.** Orchard #281: in standalone mode the first
   authorization-code exchange of a new browser session fails; the second attempt
   succeeds. Not exercised by the kind install (it ran the device flow).
-- **Gateway and the issuer.** Gateway v0.7.0 builds its token decoder from
+- **Gateway and the issuer.** Checked on v0.7.0 only: Gateway builds its token decoder from
   `<GATEWAY_FENCE_ISSUER_URI>/oauth2/jwks` and validates no `iss` claim, so the
   in-cluster URL works although it differs from `FENCE_ISSUER`. A Gateway release that
   starts validating `iss` would need the public issuer instead.

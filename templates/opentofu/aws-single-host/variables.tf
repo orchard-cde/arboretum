@@ -94,13 +94,13 @@ variable "db_username" {
 variable "trellis_version" {
   description = "Orchard server (Trellis) release tag to install."
   type        = string
-  default     = "v0.7.0"
+  default     = "v0.9.0"
 }
 
 variable "canopy_version" {
   description = "Orchard UI (Canopy) release tag to install."
   type        = string
-  default     = "v0.5.0"
+  default     = "v0.7.0"
 }
 
 variable "certificate_arn" {

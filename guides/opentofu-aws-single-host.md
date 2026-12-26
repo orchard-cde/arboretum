@@ -58,8 +58,8 @@ S3, fetches the database password from SSM, and runs the single-host Ansible
 playbook against `localhost` with `--skip-tags postgres` (Postgres runs on
 RDS, not on the box) and `proxy_serve_ui=true` (nginx serves the Canopy UI at
 `/` and proxies `/api/` to Trellis). The playbook installs Trellis
-(`trellis_version`, default `v0.7.0`) and Canopy (`canopy_version`, default
-`v0.5.0`) from GitHub release tarballs.
+(`trellis_version`, default `v0.9.0`) and Canopy (`canopy_version`, default
+`v0.7.0`) from GitHub releases.
 
 ### Loopback alias (stopgap)
 
@@ -149,10 +149,8 @@ small wrapper module or root configuration that sets the backend, then
   automatic failover.
 - **HTTP-only.** The ALB serves plain HTTP; `certificate_arn` is parked until
   [#31](https://github.com/orchard-cde/arboretum/issues/31) lands.
-- **Auth is not an access control yet.** Until orchard #282 item 3 ships, a
-  Linux native-binary install accepts any bearer token on `/api/` and
-  standalone Fence signs in anyone who can reach the origin, so the network
-  boundary (`web_ingress_cidr`) is the only access control.
+- **Standalone sign-in is open.** Without Google credentials, Fence signs in
+  anyone who can reach the origin, so `web_ingress_cidr` is the access control.
 - **The ALB is always-on.** It incurs cost for the lifetime of the
   deployment, independent of traffic.
 
@@ -182,8 +180,8 @@ required), so `destroy` tears down everything cleanly.
 
 ## Nursery (dev-environment VMs)
 
-By default (`enable_aws_nursery = true`) Trellis is configured to provision
-seedling dev-environment VMs as EC2 instances. The module creates:
+With `enable_aws_nursery = true` (the default) the module creates what Trellis
+needs to run seedling dev-environment VMs as EC2 instances:
 
 - a **private subnet + NAT gateway** for seedlings (no public IPs; egress for
   image pulls),
@@ -194,16 +192,29 @@ seedling dev-environment VMs as EC2 instances. The module creates:
 - **EC2 permissions** on the Trellis instance role
   (`RunInstances`/`Describe`/`Terminate`/`Start`/`DescribeRegions`/`CreateTags`).
 
+**Add the provider (once, after apply).** Orchard keeps providers in its database,
+so the module cannot configure this one for you
+([#46](https://github.com/orchard-cde/arboretum/issues/46)). With `trowel` v0.9.0,
+print the commands and run them:
+
+```sh
+tofu output -raw nursery_setup_commands
+```
+
+Until then, planting uses the seeded `qemu-local` provider, which this module does
+not set up.
+
 **Cost:** the NAT gateway is always-on (~$32/month) whenever the nursery is
 enabled in the create-VPC path.
 
 **Disable it:** set `enable_aws_nursery = false` — none of the above is created
-and Trellis keeps its default provider.
+and Trellis keeps its seeded providers.
 
 **Bring-your-own VPC:** set `seedling_subnet_id` to a private subnet (with its
 own egress) alongside `vpc_id`; the module creates no NAT in that mode.
 
-**IAM note:** `RunInstances` is granted on `*` for the MVP; tighten with tag
+**IAM note:** `RunInstances`, `TerminateInstances`, `StartInstances` and
+`CreateTags` are granted on `*` for the MVP; tighten with tag
 conditions for production.
 
 **Ubuntu version:** seedlings use the latest Ubuntu LTS (amd64) tracked by

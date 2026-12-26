@@ -4,41 +4,25 @@
     msg: "local_artifacts_dir must be set when orchard_artifact_source == 'local'"
   when: orchard_artifact_source == 'local' and local_artifacts_dir | length == 0
 
-- name: Download Trellis binary tarball
+- name: Download Trellis jar
   ansible.builtin.get_url:
-    url: "{{ orchard_release_base_url }}/{{ trellis_version }}/orchard-server-linux-{{ orchard_arch_map[ansible_architecture] | default(ansible_architecture) }}.tar.gz"
-    dest: "/tmp/orchard-server-{{ trellis_version }}.tar.gz"
+    url: "{{ orchard_release_base_url }}/{{ trellis_version }}/orchard-server-{{ trellis_version | regex_replace('^v', '') }}.jar"
+    dest: "{{ orchard_home }}/trellis/orchard-server.jar"
+    owner: "{{ orchard_user }}"
+    group: "{{ orchard_user }}"
     mode: "0644"
   when: orchard_artifact_source == 'release'
-
-- name: Extract Trellis tarball
-  ansible.builtin.unarchive:
-    src: "/tmp/orchard-server-{{ trellis_version }}.tar.gz"
-    dest: "{{ orchard_home }}/trellis/"
-    remote_src: yes
-    owner: "{{ orchard_user }}"
-    group: "{{ orchard_user }}"
-    mode: "0755"
-  when: orchard_artifact_source == 'release'
   notify: restart orchard-trellis
 
-- name: Copy locally built Trellis binary
+- name: Copy locally built Trellis jar
   ansible.builtin.copy:
-    src: "{{ local_artifacts_dir }}/orchard-server"
-    dest: "{{ orchard_home }}/trellis/orchard-server"
-    remote_src: no
+    src: "{{ local_artifacts_dir }}/orchard-server.jar"
+    dest: "{{ orchard_home }}/trellis/orchard-server.jar"
     owner: "{{ orchard_user }}"
     group: "{{ orchard_user }}"
-    mode: "0755"
+    mode: "0644"
   when: orchard_artifact_source == 'local'
   notify: restart orchard-trellis
-
-- name: Ensure orchard-server binary is executable
-  ansible.builtin.file:
-    path: "{{ orchard_home }}/trellis/orchard-server"
-    owner: "{{ orchard_user }}"
-    group: "{{ orchard_user }}"
-    mode: "0755"
 
 - name: Ensure orchard .ssh directory exists (AWS nursery)
   ansible.builtin.file:
@@ -100,5 +84,5 @@
     validate_certs: no
   register: result
   until: result.status == 200
-  retries: 12
+  retries: 36
   delay: 5

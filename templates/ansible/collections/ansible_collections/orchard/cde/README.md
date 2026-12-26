@@ -30,25 +30,28 @@ machine and reject Canopy's callback.
 
 | Variable | Default | Description |
 |---|---|---|---|
-| `trellis_version` | `v0.7.0` | Orchard release tag for Trellis |
+| `trellis_version` | `v0.9.0` | Orchard release tag for Trellis |
 | `trellis_port` | `8080` | Trellis server port |
 | `trellis_db_url` | `jdbc:postgresql://localhost:5432/orchard` | Trellis database JDBC URL |
 | `trellis_db_user` | `orchard` | Trellis database user |
 | `trellis_db_password` | `CHANGEME` | Trellis database password |
-| `canopy_version` | `v0.5.0` | orchard-ui release tag for Canopy |
+| `canopy_version` | `v0.7.0` | orchard-ui release tag for Canopy |
 | `canopy_port` | `3000` | Canopy UI port |
 | `canopy_fence_issuer_uri` | `{{ fence_issuer }}` | Issuer Canopy signs users in against; `""` turns browser sign-in off only together with `trellis_oauth2_enabled=false` (see Browser sign-in below) |
-| `canopy_fence_client_id` | `{{ fence_client_id }}` | Client ID Canopy presents to Fence. No secret is passed: Fence registers `orchard-ui` as a public client using PKCE |
-| `trellis_oauth2_enabled` | `true` | Validate bearer JWTs against the Fence issuer. Ignored by the Linux native release binary (see Browser sign-in below) |
+| `canopy_fence_client_id` | `{{ fence_client_id }}` | Client ID Canopy presents to Fence |
+| `canopy_fence_client_secret` | `{{ orchard_ui_client_secret }}` | Secret Canopy presents to Fence; generated on first run |
+| `trellis_oauth2_enabled` | `true` | Validate bearer JWTs against the Fence issuer |
+| `trellis_gateway_ssh_host` | host of `orchard_public_origin` | Gateway address Trellis writes into `trowel grove ssh-config`; set it when the Gateway is on another host |
+| `trellis_gateway_ssh_port` | `2222` | Gateway SSH port in that output |
 | `trellis_oauth2_issuer_uri` | `{{ fence_issuer }}` | Issuer Trellis validates JWTs against |
 | `canopy_core_base_url` | `http://127.0.0.1:8080` | Trellis core origin the Canopy BFF proxies `/api` to (origin only, no `/api` suffix) |
-| `fence_version` | `v0.7.0` | Orchard release tag for Fence (same release train as Trellis; bump together) |
-| `gateway_version` | `v0.7.0` | Orchard release tag for Gateway (same release train as Trellis; bump together) |
+| `fence_version` | `v0.9.0` | Orchard release tag for Fence (same release train as Trellis; bump together) |
+| `gateway_version` | `v0.9.0` | Orchard release tag for Gateway (same release train as Trellis; bump together) |
 | `fence_port` | `7779` | Fence authorization server port |
 | `orchard_public_origin` | `http://localhost` (Linux) / `http://localhost:8000` (macOS) | Address browsers and `trowel` use to reach the proxy; everything below derives from it. Set once under `all: vars:` on multi-host |
 | `fence_issuer` | `{{ orchard_public_origin }}/auth` | Public OIDC issuer URL (derived; the proxy serves Fence under its `/auth/` prefix) |
 | `fence_client_id` | `orchard-ui` | OAuth2 client ID Canopy uses against Fence (defined in the `common` role) |
-| `fence_client_secret` | `CHANGEME` | OAuth2 client secret for the `fence_client_id` client |
+| `fence_client_secret` | `{{ orchard_ui_client_secret }}` | Secret Fence registers for `orchard-ui`; generated on first run |
 | `fence_redirect_uri` | `{{ orchard_public_origin }}/login/oauth2/code/fence` | OAuth2 redirect URI registered for the Canopy client (derived) |
 | `fence_google_client_id` / `fence_google_client_secret` | `""` | Upstream Google OAuth2 credentials Fence uses to authenticate users. Left empty, Fence runs in standalone mode (see below) instead of failing to start |
 | `postgres_db_name` | `orchard` | PostgreSQL database name |
@@ -61,7 +64,7 @@ machine and reject Canopy's callback.
 | `proxy_ui_upstream` | `{{ proxy_canopy_upstream }}` | Upstream for `/` when `proxy_serve_ui` is true |
 | `proxy_tls_cert` / `proxy_tls_key` | `""` | Optional TLS cert/key paths for the proxy |
 | `orchard_group` | `orchard` (Linux) / login user's primary gid (macOS) | Group owning Orchard files |
-| `orchard_java_bin` | `""` → `java_home -v 25`, then `$JAVA_HOME` (macOS) | Java binary for Fence, Gateway, and jar-mode Trellis on macOS |
+| `orchard_java_bin` | `""` → `java_home -v 25`, then `$JAVA_HOME` (macOS) | Java binary for Fence, Gateway, and Trellis on macOS |
 | `orchard_preflight` | `true` | macOS: verify JDK, PostgreSQL, nginx, QEMU before deploying |
 | `orchard_nginx_bin` | `""` → Homebrew nginx (macOS) | nginx binary for the macOS proxy agent |
 | `qemu_bin_dir` | `/opt/homebrew/bin` | macOS: where QEMU binaries are checked |
@@ -82,28 +85,36 @@ rather than failing loudly. Set both `fence_google_client_id` and
 **Browser sign-in:** Canopy redirects an unauthenticated browser to Fence at
 `<orchard_public_origin>/auth`; standalone Fence signs every user in as
 `dev@localhost`. The first authorization-code exchange of a new browser session
-can land on `/signin?error` once (orchard #281); reload to continue. Without a
-refresh token a session re-authenticates about every 5 minutes (orchard #282).
+can land on `/signin?error` once (orchard #281); reload to continue.
 The device flow (`trowel login`) lives at `<origin>/activate` and
-`<origin>/oauth2/device_verification`: Fence v0.7.0 advertises those paths
+`<origin>/oauth2/device_verification`: Fence advertises those paths
 without the `/auth` prefix (orchard #346), so the proxy carries two extra
 routes for them.
 
-Until orchard #282 item 3 ships, a Linux native-binary install accepts any
-bearer token on `/api/` and standalone Fence signs in anyone who can reach the
-origin, so the network boundary (`web_ingress_cidr`, a firewall) is the only
-access control.
+**Network exposure on Linux:** `/api/` requires a token, but standalone Fence
+(no Google credentials) signs in anyone who can reach the public origin, so
+restrict who can reach it (a firewall, or `web_ingress_cidr` on AWS) or configure
+Google sign-in. The collection sets no bind address on Linux, so Trellis (8080),
+Canopy (3000), Fence (7779) and the Gateway admin port (8081) listen on every
+interface; block them from anything but your other Orchard hosts.
 
 To turn sign-in off, set both `canopy_fence_issuer_uri=""` and
 `trellis_oauth2_enabled=false`. Turning off Canopy's sign-in alone sends token-less API
-calls to a jar-mode Trellis that still enforces tokens, so every `/api/` call
+calls to a Trellis that still enforces tokens, so every `/api/` call
 returns 401.
 
 Override any variable with `--extra-vars`:
 
 ```sh
-ansible-playbook ... --extra-vars "trellis_port=9090 trellis_version=v0.7.0"
+ansible-playbook ... --extra-vars "trellis_port=9090 trellis_version=v0.9.0"
 ```
+
+## Nursery providers
+
+Orchard keeps provider instances in its database and seeds `qemu-local` (the
+default) and `container` on first start. Add others after signing in, with
+`trowel provider add`; the playbook does not do this
+([#46](https://github.com/orchard-cde/arboretum/issues/46)).
 
 ## Reverse proxy
 
@@ -141,25 +152,26 @@ and set `canopy_core_base_url` to the Trellis address (see
 
 By default (`orchard_artifact_source=release`) `trellis`, `canopy`, and
 `fence` are installed from published GitHub releases. To test an
-unreleased/local build instead, build the three artifacts yourself and
+unreleased/local build instead, build the artifacts yourself and
 point `local_artifacts_dir` at the directory holding them:
 
 | Role | Expected filename in `local_artifacts_dir` |
 |---|---|
-| `trellis` | `orchard-server` |
+| `trellis` | `orchard-server.jar` |
 | `canopy` | `orchard-ui-backend` |
 | `fence` | `fence.jar` |
+| `gateway` | `gateway.jar` |
 
 Minimal example, building by hand:
 
 ```sh
 # From the orchard repo
-# nativeCompile is slow (~5-10 min on first run, GraalVM ahead-of-time
-# compilation) — this is expected, not a hang.
-./gradlew :trellis:nativeCompile :fence:bootJar
+./gradlew :trellis:bootJar :fence:bootJar :gateway:bootJar
 mkdir -p /path/to/arboretum/build
-cp trellis/build/native/nativeCompile/orchard-server /path/to/arboretum/build/
-cp fence/build/libs/fence-*.jar /path/to/arboretum/build/fence.jar
+for m in trellis fence gateway; do
+  name=$m; [ $m = trellis ] && name=orchard-server
+  cp "$(ls $m/build/libs/*.jar | grep -v -- -plain.jar)" /path/to/arboretum/build/$name.jar
+done
 
 # From the orchard-ui repo
 ./gradlew :backend:nativeCompile
@@ -172,7 +184,7 @@ ansible-playbook collections/ansible_collections/orchard/cde/playbooks/site.yml 
 ```
 
 `-e` extra-vars take precedence over each role's own `local_artifacts_dir`
-default, so one flag applies to all three roles in the same run.
+default, so one flag applies to all four roles in the same run.
 
 ### External database (e.g. AWS RDS)
 
@@ -268,10 +280,9 @@ emulation.
 
 ## Upgrading
 
-Orchard is pre-1.0 and its database migrations were reset between releases
-(most recently between v0.6.0 and v0.7.0). Bumping `trellis_version` on an
-existing install and re-running `site.yml` fails Flyway validation against the
-old schema. Upgrades from an earlier pin are not supported yet.
+Orchard is pre-1.0 and has reset its database migrations between releases (most
+recently between v0.6.0 and v0.7.0). Upgrades from an earlier pin of this
+collection are not supported.
 
 To move to a newer release, tear down and reinstall:
 

@@ -45,6 +45,7 @@ data:
   FENCE_PORT: {{ .Values.fence.port | quote }}
   FENCE_ISSUER: {{ $issuer | quote }}
   FENCE_REDIRECT_URI: {{ printf "%s://%s/login/oauth2/code/fence" $scheme .Values.ingress.host | quote }}
+  FENCE_POST_LOGOUT_REDIRECT_URI: {{ printf "%s://%s/" $scheme .Values.ingress.host | quote }}
   SERVER_SERVLET_CONTEXT_PATH: "/auth"
   FENCE_CLIENT_ID: {{ .Values.fence.clientId | quote }}
   SERVER_FORWARD_HEADERS_STRATEGY: {{ $fwd | quote }}
