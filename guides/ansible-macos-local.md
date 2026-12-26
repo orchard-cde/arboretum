@@ -61,11 +61,12 @@ Ports 8000 (proxy), 3000 (Canopy), 8080 (Trellis), 7779 (Fence), 8081 and 2222
 agents load into the `gui/<uid>` launchd domain, which does not exist over a
 plain SSH login.
 
-**Network exposure:** the proxy (8000), Gateway (2222) and backend ports listen
-on all interfaces, and without Google credentials Fence runs the `standalone`
-profile, where every request is authenticated as `dev@localhost`. Use only on
-trusted networks or behind the macOS firewall, and set
-`fence_google_client_id` / `fence_google_client_secret` for real authentication.
+**Network exposure:** the proxy and backend ports listen on loopback only, but
+Gateway SSH (`:2222`) listens on all interfaces. Without Google credentials
+Fence runs the `standalone` profile, where every request is authenticated as
+`dev@localhost`. Use only on trusted networks or behind the macOS firewall, and
+set `fence_google_client_id` / `fence_google_client_secret` for real
+authentication.
 
 Open <http://localhost:8000>: Canopy redirects to Fence at
 `http://localhost:8000/auth`, which in standalone mode signs you in as

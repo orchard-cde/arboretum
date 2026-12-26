@@ -2,6 +2,8 @@
 proxy_http_port: "{{ __proxy_http_port }}"
 proxy_https_port: 443
 proxy_server_name: _
+# Addresses nginx listens on; empty means all interfaces.
+proxy_listen_hosts: []
 proxy_tls_cert: ""
 proxy_tls_key: ""
 # Where each service lives as seen from the proxy. The defaults assume a single

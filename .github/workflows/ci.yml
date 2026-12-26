@@ -57,6 +57,8 @@ jobs:
         run: uv tool run --from ansible-core ansible-playbook --syntax-check collections/ansible_collections/orchard/cde/playbooks/*.yml
       - name: Test the Orchard home deletion guard
         run: uv tool run --from ansible-core ansible-playbook collections/ansible_collections/orchard/cde/tests/guard_orchard_home.yml
+      - name: Test the macOS loopback bindings
+        run: uv tool run --from ansible-core ansible-playbook collections/ansible_collections/orchard/cde/tests/loopback.yml
 
   opentofu:
     name: OpenTofu validate
