@@ -149,10 +149,11 @@ small wrapper module or root configuration that sets the backend, then
   automatic failover.
 - **HTTP-only.** The ALB serves plain HTTP; `certificate_arn` is parked until
   [#31](https://github.com/orchard-cde/arboretum/issues/31) lands.
-- **Auth is not an access control yet.** Until orchard #282 item 3 ships, a
-  Linux native-binary install accepts any bearer token on `/api/` and
-  standalone Fence signs in anyone who can reach the origin, so the network
-  boundary (`web_ingress_cidr`) is the only access control.
+- **Auth is not an access control yet.** The pinned v0.7.0 Trellis native binary
+  ignores the auth setting (orchard #282 item 3) and serves `/api/` with no
+  token, and standalone Fence signs in anyone who can reach the origin. The
+  network boundary (`web_ingress_cidr` and the security groups) is the only
+  access control.
 - **The ALB is always-on.** It incurs cost for the lifetime of the
   deployment, independent of traffic.
 

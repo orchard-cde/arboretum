@@ -89,10 +89,14 @@ The device flow (`trowel login`) lives at `<origin>/activate` and
 without the `/auth` prefix (orchard #346), so the proxy carries two extra
 routes for them.
 
-Until orchard #282 item 3 ships, a Linux native-binary install accepts any
-bearer token on `/api/` and standalone Fence signs in anyone who can reach the
-origin, so the network boundary (`web_ingress_cidr`, a firewall) is the only
-access control.
+**A Linux install has no access control of its own.** The pinned v0.7.0 Trellis
+native binary ignores the auth setting (orchard #282 item 3), so it answers
+`/api/` on port 8080 with no token at all. The collection sets no bind address on
+Linux, so expect Trellis (8080), Canopy (3000), Fence (7779) and the Gateway
+admin port (8081) to listen on every interface, not only behind the proxy. Block
+those four ports from anything but your other Orchard hosts. Standalone Fence
+also signs in anyone who can reach the public origin, so restrict that with a
+firewall too (on AWS, `web_ingress_cidr`).
 
 To turn sign-in off, set both `canopy_fence_issuer_uri=""` and
 `trellis_oauth2_enabled=false`. Turning off Canopy's sign-in alone sends token-less API
@@ -272,6 +276,9 @@ Orchard is pre-1.0 and its database migrations were reset between releases
 (most recently between v0.6.0 and v0.7.0). Bumping `trellis_version` on an
 existing install and re-running `site.yml` fails Flyway validation against the
 old schema. Upgrades from an earlier pin are not supported yet.
+
+On Linux, leave `trellis_version` at its pin: the v0.8.0 and v0.9.0 releases
+publish no Linux server tarball, so the download fails.
 
 To move to a newer release, tear down and reinstall:
 
