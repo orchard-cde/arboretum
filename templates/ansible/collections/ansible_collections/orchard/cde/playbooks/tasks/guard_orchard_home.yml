@@ -1,0 +1,40 @@
+---
+# Fails when guard_path is unsafe to delete recursively as root. Also reads
+# guard_user_home, the home directory of the connecting user.
+- name: Check that the path to delete is absolute and written plainly
+  ansible.builtin.assert:
+    that:
+      - guard_path is match('/')
+      - guard_path is not search('//|/[.][.]?(/|$)')
+    fail_msg: >-
+      Refusing to delete '{{ guard_path }}': it must be an absolute path without
+      '//', '.' or '..'.
+    quiet: true
+
+# Symlinks are followed so the rules below apply to what would really be removed.
+- name: Resolve the path to delete and the user home
+  ansible.builtin.command:
+    argv: [realpath, -m, --, "{{ guard_path }}", "{{ guard_user_home }}"]
+  register: guard_realpath
+  changed_when: false
+  check_mode: false
+
+- name: Check that the resolved path is not a system or home directory
+  ansible.builtin.assert:
+    that:
+      # / and anything directly under it
+      - guard_target is not match('/[^/]*$')
+      - guard_target is not match('/(usr|etc|boot|dev|proc|sys|bin|sbin|lib|lib64)(/|$)')
+      - guard_target not in ['/var/lib', '/var/log']
+      - guard_target is not match('/(home|Users)/[^/]+$')
+      # equal to, or an ancestor of, the connecting user's or root's home
+      - >-
+        guard_homes | map('regex_replace', '$', '/')
+        | select('match', guard_target | regex_escape ~ '/') | list | length == 0
+    fail_msg: >-
+      Refusing to delete '{{ guard_path }}' (resolves to '{{ guard_target }}'):
+      it is a system or home directory, or contains one.
+    quiet: true
+  vars:
+    guard_target: "{{ guard_realpath.stdout_lines[0] }}"
+    guard_homes: ["{{ guard_user_home }}", "{{ guard_realpath.stdout_lines[1] }}", /root]
