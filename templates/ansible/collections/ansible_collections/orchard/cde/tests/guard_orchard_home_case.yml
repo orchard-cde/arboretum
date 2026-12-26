@@ -2,6 +2,8 @@
 # One case of guard_orchard_home.yml. Only the guard's own refusal counts as
 # "refused"; any other failure is reported as "error" and fails the test.
 - name: "Run the guard: {{ guard_case.path }}"
+  environment:
+    PATH: "{{ (guard_tmp.path ~ '/stub:' if guard_case.stub | default(false) else '') ~ ansible_env.PATH }}"
   block:
     - name: Include the guard
       ansible.builtin.include_tasks: ../playbooks/tasks/guard_orchard_home.yml

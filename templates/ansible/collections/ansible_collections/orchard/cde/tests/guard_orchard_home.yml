@@ -30,6 +30,32 @@
         - { name: etc-link, src: /etc }
         - { name: alice-link, src: "{{ guard_tmp.path }}/real/alice" }
 
+    # Stands in for a host where /home and /etc are symlinks, which cannot be
+    # set up without touching the real ones.
+    - name: Create the directory for a stub realpath
+      ansible.builtin.file:
+        path: "{{ guard_tmp.path }}/stub"
+        state: directory
+        mode: "0700"
+
+    - name: Create the stub realpath
+      ansible.builtin.copy:
+        dest: "{{ guard_tmp.path }}/stub/realpath"
+        mode: "0700"
+        content: |
+          #!/bin/sh
+          # Called as: realpath -m -- PATH...
+          shift 2
+          for p; do
+            p=${p%/}
+            case "$p" in
+              /home/*) p=/var$p ;;
+              /etc/*) p=/private$p ;;
+              /srv/stubbed/orchard) p=/etc ;;
+            esac
+            printf '%s\n' "$p"
+          done
+
     - name: Check each case
       ansible.builtin.include_tasks: guard_orchard_home_case.yml
       loop_control:
@@ -71,6 +97,15 @@
         - { path: "{{ guard_tmp.path }}/etc-link", expect: refused }
         - { path: "opt/orchard", expect: refused }
         - { path: "", expect: refused }
+        - { path: "/srv/stubbed/orchard", stub: true, expect: refused }
+        - { path: "/home/other", stub: true, expect: refused }
+        - { path: "/home/other/", stub: true, expect: refused }
+        - { path: "/etc/nginx", stub: true, expect: refused }
+        - { path: "/opt/orchard\n", expect: refused }
+        - { path: "/opt/orchard\r", expect: refused }
+        - { path: "/opt/orchard\n/x", expect: refused }
+        - { path: "/opt/orchard", home: "/srv/people/alice\n", expect: refused }
+        - { path: "/opt/orchard", stub: true, expect: allowed }
         - { path: "/opt/orchard", expect: allowed }
         - { path: "/opt/orchard/", expect: allowed }
         - { path: "/srv/x/orchard", expect: allowed }
