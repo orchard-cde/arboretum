@@ -63,6 +63,9 @@ groves.namespaces, validated, as a JSON list of names. All of them must differ.
 {{- fail "each entry of groves.namespaces must be a map with a name" -}}
 {{- end -}}
 {{- $name := required "every entry of groves.namespaces needs a name" $entry.name -}}
+{{- if not (and (kindIs "string" $name) (regexMatch "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$" (toString $name))) -}}
+{{- fail (printf "groves.namespaces: %q is not a valid namespace name (1-63 of a-z, 0-9 and -, starting and ending with a letter or digit)" (toString $name)) -}}
+{{- end -}}
 {{- if eq $name $.Release.Namespace -}}
 {{- fail (printf "groves.namespaces: %s is the release namespace" $name) -}}
 {{- end -}}
@@ -107,6 +110,14 @@ default in values.yaml are covered by the --set cases there.
 {{- end -}}
 {{- if not (kindIs "slice" (dig "networkPolicy" "blockedCIDRs" "unset" .Values.groves)) -}}
 {{- fail "groves.networkPolicy.blockedCIDRs must be a list" -}}
+{{- end -}}
+{{- /* Shape only: the API server still rejects a malformed IPv6 address. */ -}}
+{{- $v4 := "^((25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])\\.){3}(25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])/(3[0-2]|[12]?[0-9])$" -}}
+{{- $v6 := "^[0-9a-fA-F]*:[0-9a-fA-F:.]*/(12[0-8]|1[01][0-9]|[1-9]?[0-9])$" -}}
+{{- range $cidr := .Values.groves.networkPolicy.blockedCIDRs -}}
+{{- if not (or (regexMatch $v4 (toString $cidr)) (regexMatch $v6 (toString $cidr))) -}}
+{{- fail (printf "groves.networkPolicy.blockedCIDRs: %q is not a CIDR" (toString $cidr)) -}}
+{{- end -}}
 {{- end -}}
 {{- end -}}
 {{- end -}}

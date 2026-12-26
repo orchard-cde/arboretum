@@ -76,6 +76,23 @@ ns_override "groves in the release namespace" "default is the release namespace"
 override "createNamespaces string" "groves.createNamespaces must be true or false" "groves: {enabled: true, createNamespaces: 'false'}"
 override "createAdmissionPolicy string" "groves.createAdmissionPolicy must be true or false" "groves: {enabled: true, createAdmissionPolicy: 'false'}"
 override "blockedCIDRs null" "blockedCIDRs must be a list" "groves: {enabled: true, namespaces: [], networkPolicy: {blockedCIDRs: null}}"
+long=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa # 63, the longest name
+bad_name="is not a valid namespace name"
+ns_override "namespace with capitals and underscore" "$bad_name" "[{name: Bad_NS}]"
+ns_override "namespace blank" "$bad_name" "[{name: '  '}]"
+ns_override "namespace with a trailing hyphen" "$bad_name" "[{name: g-}]"
+ns_override "namespace of 64 characters" "$bad_name" "[{name: a$long}]"
+ns_override "namespace not a string" "$bad_name" "[{name: 123}]"
+for c in nonsense 10.0.0.0 10.0.0.0/33 300.0.0.0/8 fc00::/129 cafe/8 8; do
+  override "blockedCIDRs entry $c" "is not a CIDR" "groves: {enabled: true, networkPolicy: {blockedCIDRs: ['10.0.0.0/8', $c]}}"
+done
+# Positive control: the edges of what validation accepts must still render.
+printf '%s\n' "groves: {enabled: true, namespaces: [{name: a-1}, {name: $long}], networkPolicy: {blockedCIDRs: ['0.0.0.0/0', '192.168.0.38/32', '::/0', '2001:DB8::1/128', '::ffff:10.0.0.0/104']}}" > "$tmp/override.yaml"
+if helm template orchard "$chart" -f "$chart/values.example.yaml" -f "$tmp/override.yaml" >/dev/null 2>"$tmp/err"; then
+  echo "ok   valid namespace names and CIDRs render"
+else
+  echo "valid namespace names and CIDRs: FAILED to render: $(cat "$tmp/err")"; fail=1
+fi
 # Enabling groves grants privileges, so only a real boolean may decide it. A string
 # "false" (as --set-string gives) is truthy to a template.
 for v in "'false'" "'true'" 0 1; do

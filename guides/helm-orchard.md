@@ -5,10 +5,12 @@ cluster with the chart at [`templates/helm/orchard/`](../templates/helm/orchard/
 
 ## Status
 
-- **Orchard publishes no registry images**, and the chart manages none:
-  `image.repository` and `image.tag` are required inputs for all four services, with no
-  defaults. The chart was installed once into a kind cluster with locally built v0.7.0
-  images; the OIDC discovery, authorize redirect, device flow, Trellis token validation
+- **Orchard publishes images to `ghcr.io/orchard-cde`** for amd64 and arm64:
+  `orchard-trellis`, `orchard-fence` and `orchard-gateway` with each Orchard release, and
+  `orchard-ui-backend` (Canopy) with each orchard-ui release, which is numbered separately.
+  The chart still has no image defaults: `image.repository` and `image.tag` are required
+  inputs for all four services. The chart was installed once into a kind cluster with
+  locally built v0.7.0 images, not the published ones; the OIDC discovery, authorize redirect, device flow, Trellis token validation
   and Canopy session endpoint were verified through the Ingress. TLS, the signing-key
   generator Job, native Trellis, Gateway SSH and groves were not. Beyond that install the
   chart is verified by rendering and assertions only
@@ -28,7 +30,8 @@ cluster with the chart at [`templates/helm/orchard/`](../templates/helm/orchard/
 - A Kubernetes 1.35 cluster (the chart's `kubeVersion` floor) and an ingress
   controller. The chart renders an `Ingress`; it does not install a controller.
 - A PostgreSQL server reachable from the cluster. The chart does not deploy one.
-- Images for Trellis, Canopy, Fence and Gateway, built and hosted by you (see Status).
+- Images for Trellis, Canopy, Fence and Gateway: the published ones, or your own (see
+  Status).
 - Unless you provide the signing key yourself (see Fence signing key), an image that
   generates it.
 
@@ -508,4 +511,4 @@ by `gateway.service.type`.
   The generator Job has no writable path.
 - **Secret file modes.** Mounted Secret files are mode `0444`; a service that insists on
   stricter key-file permissions, such as an SSH host key, may reject them.
-- **Images.** None are published; the generator image is the owner's to supply.
+- **Generator image.** None is published; it is the owner's to supply.
