@@ -15,7 +15,7 @@ template must be usable **by hand**, with no CLI required.
 | Concern | Where it lives instead |
 |---|---|
 | Building the container images templates pull | a separate concern in the [`orchard-cde/orchard`](https://github.com/orchard-cde/orchard) project (which component owns it is TBD) |
-| The bootstrap CLI orchestrator that *runs* templates | `lumberjack` (future — not built yet) |
+| The optional repository-grouping service | `lumberjack` (not built yet) |
 | App / engine / UI source | the feature repos (`orchard`, `orchard-ui`, …) |
 | Live deployment / infrastructure state | not tracked here at all — templates describe *how* to deploy, not *what* is deployed |
 | Secrets of any kind | a secrets manager |
@@ -69,5 +69,5 @@ Orchard uses orchard / gardening terminology throughout (Grove, Seedling, Fruit,
 Trellis, Nursery, …). Rather than duplicate it, see the canonical table in
 [`orchard-cde/orchard/AGENTS.md`](https://github.com/orchard-cde/orchard/blob/main/AGENTS.md).
 Names relevant here: **Trellis** (the Spring Boot server that templates deploy),
-**Lumberjack** (the future CLI that will run these templates), **Arboretum**
+**Lumberjack** (the optional repository-grouping service), **Arboretum**
 (this repo).

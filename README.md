@@ -5,7 +5,6 @@
 <div align="center">
 
 [![CI](https://img.shields.io/github/actions/workflow/status/orchard-cde/arboretum/ci.yml?branch=main&logo=github&label=CI)](https://github.com/orchard-cde/arboretum/actions/workflows/ci.yml)
-[![GitHub release](https://img.shields.io/github/v/release/orchard-cde/arboretum?logo=github&label=Release)](https://github.com/orchard-cde/arboretum/releases)
 [![License](https://img.shields.io/github/license/orchard-cde/arboretum?logo=apache&label=License)](LICENSE)
 
 </div>
@@ -26,7 +25,7 @@ Choose the template that matches where you want to run Orchard:
 | Form factor | When to use it | Status |
 |---|---|---|
 | **Ansible** | You manage infrastructure with Ansible playbooks — Linux hosts, or your own Mac. | ✅ Available — [macOS guide](guides/ansible-macos-local.md), [gateway guide](guides/ansible-gateway-deployment.md). |
-| **OpenTofu** | Stand up Orchard as infrastructure-as-code on AWS (ALB + single instance + RDS). | ✅ Available — [guide](guides/opentofu-aws-single-host.md). |
+| **OpenTofu** | Stand up Orchard as infrastructure-as-code on AWS (ALB + single instance + RDS). | 🧪 Experimental, not fully tested — [guide](guides/opentofu-aws-single-host.md). |
 | **Helm / Kubernetes** | You already run a cluster. | ✅ Available (render-verified; no published images) — [guide](guides/helm-orchard.md). |
 | **Shell bootstrap** | A fresh single VM, no orchestrator. | 🌱 Planned. |
 
@@ -57,7 +56,7 @@ Arboretum tells you **how to deploy** Orchard. It deliberately does not:
 
 - **hold** any live deployment or its infrastructure state — templates describe how to deploy, they don't track what you've deployed;
 - **build** the images it deploys — image building is a separate concern in the [Orchard](https://github.com/orchard-cde/orchard) project (which component owns it is still TBD);
-- **automate** the deploy — a future CLI orchestrator (`lumberjack`) will run these templates; for now, every template is usable by hand.
+- **automate** the deploy — every template is run by hand.
 
 Templates never embed secrets. They take secrets as inputs (variables, env, or a
 referenced secrets manager), and sample config uses obvious placeholders.

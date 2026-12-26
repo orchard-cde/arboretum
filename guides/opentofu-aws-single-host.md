@@ -1,5 +1,8 @@
 # OpenTofu: AWS single-host
 
+> **Experimental, not fully tested.** Expect rough edges, and check the
+> [issues](https://github.com/orchard-cde/arboretum/issues) before you deploy.
+
 Stand up Orchard on AWS with a single OpenTofu apply: an internet-facing ALB,
 a single EC2 instance running Trellis + Canopy, and a managed RDS PostgreSQL
 database. This guide covers the module at
@@ -57,6 +60,18 @@ RDS, not on the box) and `proxy_serve_ui=true` (nginx serves the Canopy UI at
 `/` and proxies `/api/` to Trellis). The playbook installs Trellis
 (`trellis_version`, default `v0.7.0`) and Canopy (`canopy_version`, default
 `v0.5.0`) from GitHub release tarballs.
+
+### Loopback alias (stopgap)
+
+Before the playbook runs, User Data appends `127.0.0.1 <public host>` to
+`/etc/hosts`. The public host is `record_name` when set, otherwise the ALB DNS
+name. The instance then resolves its own public hostname to the local nginx.
+Canopy fetches Fence's discovery document at startup, and the proxy check uses
+the same hostname, so both work without a round trip through the ALB or its
+security group. The alias is local to the instance; no DNS record changes.
+
+This is a stopgap. It goes away when
+[orchard-ui#191](https://github.com/orchard-cde/orchard-ui/issues/191) lands.
 
 ## Accessing the instance
 
