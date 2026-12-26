@@ -62,11 +62,16 @@ agents load into the `gui/<uid>` launchd domain, which does not exist over a
 plain SSH login.
 
 **Network exposure:** the proxy and backend ports listen on loopback only, but
-Gateway SSH (`:2222`) listens on all interfaces. Without Google credentials
-Fence runs the `standalone` profile, where every request is authenticated as
-`dev@localhost`. Use only on trusted networks or behind the macOS firewall, and
-set `fence_google_client_id` / `fence_google_client_secret` for real
-authentication.
+Gateway SSH (`:2222`) and the SSH forward of each QEMU grove listen on all
+interfaces. Without Google credentials Fence runs the `standalone` profile,
+where every request is authenticated as `dev@localhost`. Use only on trusted
+networks or behind the macOS firewall, and set `fence_google_client_id` /
+`fence_google_client_secret` for real authentication.
+
+Browsers on other machines cannot connect by default: a non-localhost
+`orchard_public_origin` also needs `-e '{"proxy_listen_hosts": []}'` (use this
+JSON form; `proxy_listen_hosts=[]` produces a broken nginx config). The override
+reopens only the proxy, not the backend ports, and remote sign-in is untested.
 
 Open <http://localhost:8000>: Canopy redirects to Fence at
 `http://localhost:8000/auth`, which in standalone mode signs you in as
