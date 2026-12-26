@@ -173,9 +173,10 @@ service gets `SERVER_FORWARD_HEADERS_STRATEGY=framework`, so `X-Forwarded-*` hea
 the Ingress are honoured.
 
 With `fsGroup` set, the chart also sets `fsGroupChangePolicy: OnRootMismatch` unless you
-set the policy yourself. Trellis requires its vault directory to be exactly `rwx------`
-and `master.key` exactly `rw-------`; kubelet's default policy, `Always`, adds group
-permissions to every file on each mount, so Trellis exits on the next restart. Set
+set the policy yourself. Trellis requires `/var/lib/orchard/knothole` (the directory holding
+`master.key`) and the `vault` directory inside it to be exactly `rwx------`, and `master.key`
+and every vault entry to be exactly `rw-------`. kubelet's default policy, `Always`, adds group
+permissions to every file on each mount, so Trellis rejects them after the next restart. Set
 `fsGroup` before the first install: changing it later triggers the recursive ownership
 change once.
 
@@ -183,6 +184,9 @@ Trellis runs as uid 1000. Use `fsGroup: 1000` only for a new, empty volume that 
 cannot write. For an existing volume written as uid 10001, do not add `fsGroup`; change its
 owner instead. The steps below scale Trellis to zero, run a one-off root Job that mounts the
 knothole claim and changes its owner (modes unchanged), delete the Job, then upgrade.
+
+The commands assume the release name `orchard`; with another name, change the Deployment,
+claim and release names and the `instance` label to match.
 
 ```bash
 NS=orchard
@@ -215,27 +219,28 @@ spec:
             claimName: orchard-trellis-knothole
 EOF
 # 3. Wait for the Job, then delete it and its pod before the upgrade reattaches the volume.
-kubectl -n "$NS" wait --for=condition=complete job/knothole-chown --timeout=5m
-kubectl -n "$NS" delete job knothole-chown --cascade=foreground
-# 4. If the values file sets trellis.podSecurityContext.fsGroup, remove it first, then upgrade.
+#    If the values file sets trellis.podSecurityContext.fsGroup, remove it before running this.
+kubectl -n "$NS" wait --for=condition=complete job/knothole-chown --timeout=5m &&
+kubectl -n "$NS" delete job knothole-chown --cascade=foreground &&
+# 4. Upgrade.
 helm upgrade orchard REPLACE_WITH_CHART -n "$NS" -f REPLACE_WITH_VALUES_FILE
 ```
 
 The chart rejects `trellis.replicas=0`, so step 1 scales the Deployment directly; the final
-`helm upgrade` restores the replica count from your values. If the `complete` wait times out,
-the Job failed: read its logs with your usual tooling, then run the delete from step 3 before
-retrying.
+`helm upgrade` restores the replica count from your values. If the `complete` wait fails or
+times out, the delete and the upgrade are skipped and Trellis stays at zero replicas: read the
+Job's logs with your usual tooling, then run the delete from step 3 before retrying.
 
 The namespace's Pod Security level must admit a root pod for the one-off step; do not loosen
 it cluster-wide to do so.
 
 If `fsGroup` was already applied to a volume that holds data, kubelet has added group
-permissions to the vault and `master.key`. Run the same four steps with one change: in step 2,
+permissions to the `knothole` directory, the vault and its entries, and `master.key`. Run the same four steps with one change: in step 2,
 replace the Job's `command` line with
-`command: ["sh", "-c", "chown -R 1000:1000 /var/lib/orchard && chmod 700 /var/lib/orchard/knothole/vault && chmod 600 /var/lib/orchard/knothole/master.key"]`,
-so the vault directory ends up exactly `rwx------` and `master.key` exactly `rw-------`. Step 4
-is not optional in this case: if `fsGroup` stays in the values file, the next mount adds the
-group permissions back.
+`command: ["sh", "-c", "chown -R 1000:1000 /var/lib/orchard && chmod 700 /var/lib/orchard/knothole /var/lib/orchard/knothole/vault && chmod 600 /var/lib/orchard/knothole/master.key && find /var/lib/orchard/knothole/vault -type f -exec chmod 600 {} +"]`,
+so both directories end up `rwx------` and `master.key` and the vault entries `rw-------`.
+Removing `fsGroup` from the values file is required in this case: if it stays, the next mount
+adds the group permissions back.
 
 Platforms that assign their own uids can set `trellis.podSecurityContext.runAsUser` and
 `runAsGroup` to `null`; the chart then omits both keys.

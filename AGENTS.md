@@ -22,13 +22,13 @@ template must be usable **by hand**, with no CLI required.
 
 The guardrail: arboretum tells a user **how to deploy**; it never *holds* a live
 deployment, never *builds* what it deploys, and (for now) never *automates* the
-deploy. Each of those is a different repo.
+deploy.
 
 ## Scope — what belongs here
 
 | Belongs | Does not belong |
 |---|---|
-| Deployment templates (OpenTofu, Helm, shell bootstrap) | Image builds, the orchestrator CLI, app source |
+| Deployment templates (OpenTofu, Helm, shell bootstrap) | Image builds, app source |
 | One deploy guide per template | Live deployment / infra state, secrets |
 | Root `README.md` routing users to the right template | |
 | Example / sample config (non-secret, placeholders only) | |
