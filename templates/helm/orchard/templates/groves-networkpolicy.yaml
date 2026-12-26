@@ -1,0 +1,57 @@
+{{- /*
+Plant pods run a repository's code: its Dockerfile and initializeCommand. They accept no
+connections, and reach DNS and addresses outside groves.networkPolicy.blockedCIDRs. Grove
+pods are not selected. The pod label is the provider's (GrovePodSpec). NOTES prints the
+same policy for a namespace set up by hand.
+Call with (dict "ctx" . "namespace" <namespace> "labels" <bool>).
+*/ -}}
+{{- define "orchard.plantPolicy" -}}
+{{- $v4 := list }}
+{{- $v6 := list }}
+{{- range .ctx.Values.groves.networkPolicy.blockedCIDRs }}
+{{- if contains ":" . }}
+{{- $v6 = append $v6 . }}
+{{- else }}
+{{- $v4 = append $v4 . }}
+{{- end }}
+{{- end -}}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "orchard.fullname" .ctx }}-plant-pods
+  namespace: {{ .namespace }}
+  {{- if .labels }}
+  labels:
+    {{- include "orchard.labels" .ctx | nindent 4 }}
+  {{- end }}
+spec:
+  podSelector:
+    matchLabels:
+      orchard.org/role: plant
+  policyTypes: ["Ingress", "Egress"]
+  egress:
+    - ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            {{- with $v4 }}
+            except:
+              {{- toYaml . | nindent 14 }}
+            {{- end }}
+        - ipBlock:
+            cidr: "::/0"
+            {{- with $v6 }}
+            except:
+              {{- toYaml . | nindent 14 }}
+            {{- end }}
+{{- end -}}
+{{- if eq (include "orchard.grovesEnabled" .) "true" }}
+{{- range $namespace := include "orchard.groveNamespaces" . | fromJsonArray }}
+---
+{{ include "orchard.plantPolicy" (dict "ctx" $ "namespace" $namespace "labels" true) }}
+{{- end }}
+{{- end }}

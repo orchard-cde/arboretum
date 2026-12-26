@@ -1,0 +1,92 @@
+# Defaults. No secrets, no real hosts. Values marked "required" must be set;
+# rendering fails until they are (see templates/validate.yaml).
+# Image repositories and tags have no defaults by design.
+
+trellis:
+  image:
+    repository: ""   # required
+    tag: ""          # required
+  replicas: 1
+  port: 8080
+  existingSecret: "" # required; keys: SPRING_DATASOURCE_PASSWORD
+  database:
+    url: ""          # required; JDBC URL
+    username: orchard
+  knothole:
+    storage: 1Gi           # must not be empty
+    storageClassName: ""   # default StorageClass when empty
+  podSecurityContext: {}   # merged into the pod securityContext, e.g. fsGroup
+
+canopy:
+  image:
+    repository: ""   # required
+    tag: ""          # required
+  replicas: 1
+  port: 3000
+
+fence:
+  image:
+    repository: ""   # required
+    tag: ""          # required
+  replicas: 1
+  port: 7779
+  existingSecret: "" # required; keys: FENCE_CLIENT_SECRET, FENCE_GATEWAY_CLIENT_SECRET; optional: GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET
+  clientId: orchard-ui
+  # Standalone (no Google login) by default; set false when supplying real Google credentials.
+  standaloneProfile: true
+  signingKey:
+    existingSecret: ""
+    # Owner-supplied image that creates the signing Secret (contract in
+    # templates/_signing.tpl). Required only when existingSecret is empty; no default.
+    generator:
+      image:
+        repository: ""
+        tag: ""
+
+gateway:
+  image:
+    repository: ""   # required
+    tag: ""          # required
+  replicas: 1
+  port: 2222
+  adminPort: 8081
+  existingSecret: "" # required; keys: GATEWAY_OAUTH2_CLIENT_SECRET, gateway-host-key (file)
+  oauth2ClientId: orchard-gateway
+  service:
+    type: ClusterIP
+
+# Kubernetes groves: Trellis and Gateway get a ServiceAccount token, and the chart renders
+# unbound ClusterRoles and the grove admission policy. No pod is privileged. The namespace
+# is set on the provider instance, which the chart does not create (see the guide).
+# Installing with groves enabled creates cluster-scoped objects.
+groves:
+  enabled: false
+  # Install the ValidatingAdmissionPolicy orchard-grove-baseline and its binding. Set false
+  # when the cluster already has them (applied by an admin, or by another release). They
+  # are kept on uninstall.
+  createAdmissionPolicy: true
+  # Namespaces the chart sets up: RoleBindings and the plant pod NetworkPolicy. Optional;
+  # others can be set up by hand (see NOTES or the guide). Each entry:
+  #   - name: orchard-groves
+  namespaces: []
+  # Create the listed namespaces, with the labels orchard.org/groves=true and
+  # pod-security.kubernetes.io/enforce=privileged. They are kept on uninstall. Set false
+  # for namespaces that already exist, and label them yourself.
+  createNamespaces: true
+  networkPolicy:
+    # Ranges plant pods cannot reach, apart from DNS on port 53. Must cover the
+    # cluster's pod, Service and node addresses; [] blocks nothing.
+    blockedCIDRs:
+      - 10.0.0.0/8
+      - 172.16.0.0/12
+      - 192.168.0.0/16
+      - 100.64.0.0/10
+      - 169.254.0.0/16
+      - fc00::/7
+      - fe80::/10
+
+ingress:
+  host: ""           # required
+  className: ""
+  tls:
+    secretName: ""   # TLS block rendered only when set

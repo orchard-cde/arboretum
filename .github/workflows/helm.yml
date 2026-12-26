@@ -1,0 +1,51 @@
+name: Helm
+
+# Renders the Orchard chart and runs its assertion suite. Scoped to its own
+# workflow so the paths filter applies to this job only; ci.yml is unchanged.
+
+on:
+  push:
+    branches: ['**']
+    paths:
+      - 'templates/helm/**'
+      - 'guides/helm-orchard.md'
+      - '.github/workflows/helm.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'templates/helm/**'
+      - 'guides/helm-orchard.md'
+      - '.github/workflows/helm.yml'
+
+concurrency:
+  group: helm-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  chart-tests:
+    name: Helm render and assertions
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      # Helm is fetched directly, not through a third-party action: the repo's
+      # Actions policy does not allow azure/setup-helm. The checksum is the one
+      # published next to the release tarball at get.helm.sh.
+      - name: Install Helm
+        env:
+          HELM_VERSION: v4.3.2
+          HELM_SHA256: d1c0278d46beab79582d7e50f5b3dc206944ba8e577cde618513fd07daa53983
+        run: |
+          set -eu
+          curl -fsSL -o "$RUNNER_TEMP/helm.tar.gz" "https://get.helm.sh/helm-${HELM_VERSION}-linux-amd64.tar.gz"
+          echo "${HELM_SHA256}  $RUNNER_TEMP/helm.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/helm.tar.gz" -C "$RUNNER_TEMP" linux-amd64/helm
+          mkdir -p "$HOME/.local/bin"
+          mv "$RUNNER_TEMP/linux-amd64/helm" "$HOME/.local/bin/helm"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Check Helm version
+        run: helm version --short
+      - name: Run chart tests
+        run: sh templates/helm/orchard/tests/run-all.sh

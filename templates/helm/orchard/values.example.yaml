@@ -1,0 +1,40 @@
+# Placeholders only. Replace every value; image tags are not real releases.
+trellis:
+  image:
+    repository: registry.example.com/orchard/trellis
+    tag: example
+  existingSecret: orchard-trellis-secrets
+  database:
+    url: jdbc:postgresql://db.example.internal:5432/orchard
+
+canopy:
+  image:
+    repository: registry.example.com/orchard/canopy
+    tag: example
+
+fence:
+  image:
+    repository: registry.example.com/orchard/fence
+    tag: example
+  existingSecret: orchard-fence-secrets
+  signingKey:
+    generator:
+      image:
+        repository: registry.example.com/orchard/key-generator
+        tag: example
+
+gateway:
+  image:
+    repository: registry.example.com/orchard/gateway
+    tag: example
+  existingSecret: orchard-gateway-secrets
+
+groves:
+  enabled: false
+  namespaces:
+    - name: orchard-groves
+
+ingress:
+  host: orchard.example.internal
+  tls:
+    secretName: orchard-tls-example

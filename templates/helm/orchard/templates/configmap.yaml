@@ -1,0 +1,68 @@
+{{- $scheme := ternary "https" "http" (not (empty .Values.ingress.tls.secretName)) -}}
+{{- $fwd := "framework" }}
+{{- $issuer := printf "%s://%s/auth" $scheme .Values.ingress.host }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "orchard.svcName" (dict "ctx" . "component" "trellis") }}
+  labels:
+    {{- include "orchard.labels" . | nindent 4 }}
+    app.kubernetes.io/component: trellis
+data:
+  SERVER_PORT: {{ .Values.trellis.port | quote }}
+  SERVER_FORWARD_HEADERS_STRATEGY: {{ $fwd | quote }}
+  SPRING_DATASOURCE_URL: {{ .Values.trellis.database.url | quote }}
+  SPRING_DATASOURCE_USERNAME: {{ .Values.trellis.database.username | quote }}
+  ORCHARD_SECURITY_OAUTH2_ENABLED: "true"
+  SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI: {{ $issuer | quote }}
+  SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: {{ printf "%s/auth/oauth2/jwks" (include "orchard.fenceUrl" .) | quote }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "orchard.svcName" (dict "ctx" . "component" "canopy") }}
+  labels:
+    {{- include "orchard.labels" . | nindent 4 }}
+    app.kubernetes.io/component: canopy
+data:
+  SERVER_PORT: {{ .Values.canopy.port | quote }}
+  SERVER_FORWARD_HEADERS_STRATEGY: {{ $fwd | quote }}
+  ORCHARD_CORE_BASE_URL: {{ include "orchard.trellisUrl" . | quote }}
+  ORCHARD_FENCE_ISSUER_URI: {{ $issuer | quote }}
+  ORCHARD_FENCE_CLIENT_ID: {{ .Values.fence.clientId | quote }}
+  {{- if .Values.ingress.tls.secretName }}
+  ORCHARD_SESSION_COOKIE_SECURE: "true"
+  {{- end }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "orchard.svcName" (dict "ctx" . "component" "fence") }}
+  labels:
+    {{- include "orchard.labels" . | nindent 4 }}
+    app.kubernetes.io/component: fence
+data:
+  FENCE_PORT: {{ .Values.fence.port | quote }}
+  FENCE_ISSUER: {{ $issuer | quote }}
+  FENCE_REDIRECT_URI: {{ printf "%s://%s/login/oauth2/code/fence" $scheme .Values.ingress.host | quote }}
+  SERVER_SERVLET_CONTEXT_PATH: "/auth"
+  FENCE_CLIENT_ID: {{ .Values.fence.clientId | quote }}
+  SERVER_FORWARD_HEADERS_STRATEGY: {{ $fwd | quote }}
+  {{- if .Values.fence.standaloneProfile }}
+  SPRING_PROFILES_ACTIVE: "standalone"
+  {{- end }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "orchard.svcName" (dict "ctx" . "component" "gateway") }}
+  labels:
+    {{- include "orchard.labels" . | nindent 4 }}
+    app.kubernetes.io/component: gateway
+data:
+  SERVER_PORT: {{ .Values.gateway.adminPort | quote }}
+  SERVER_FORWARD_HEADERS_STRATEGY: {{ $fwd | quote }}
+  GATEWAY_SSH_PORT: {{ .Values.gateway.port | quote }}
+  GATEWAY_TRELLIS_BASE_URL: {{ include "orchard.trellisUrl" . | quote }}
+  GATEWAY_FENCE_ISSUER_URI: {{ printf "%s/auth" (include "orchard.fenceUrl" .) | quote }}
+  GATEWAY_OAUTH2_CLIENT_ID: {{ .Values.gateway.oauth2ClientId | quote }}

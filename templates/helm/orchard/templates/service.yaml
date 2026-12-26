@@ -1,0 +1,33 @@
+{{- range $svc := list (dict "name" "trellis" "port" .Values.trellis.port "portName" "http") (dict "name" "canopy" "port" .Values.canopy.port "portName" "http") (dict "name" "fence" "port" .Values.fence.port "portName" "http") }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "orchard.svcName" (dict "ctx" $ "component" $svc.name) }}
+  labels:
+    {{- include "orchard.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $svc.name }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "orchard.selectorLabels" (dict "ctx" $ "component" $svc.name) | nindent 4 }}
+  ports:
+    - name: {{ $svc.portName }}
+      port: {{ $svc.port }}
+      targetPort: {{ $svc.portName }}
+---
+{{- end }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "orchard.svcName" (dict "ctx" . "component" "gateway") }}
+  labels:
+    {{- include "orchard.labels" . | nindent 4 }}
+    app.kubernetes.io/component: gateway
+spec:
+  type: {{ .Values.gateway.service.type }}
+  selector:
+    {{- include "orchard.selectorLabels" (dict "ctx" . "component" "gateway") | nindent 4 }}
+  ports:
+    - name: ssh
+      port: {{ .Values.gateway.port }}
+      targetPort: ssh
