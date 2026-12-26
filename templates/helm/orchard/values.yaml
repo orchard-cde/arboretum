@@ -55,6 +55,36 @@ gateway:
   service:
     type: ClusterIP
 
+# Kubernetes groves: Trellis and Gateway get a ServiceAccount token, and the chart renders
+# unbound ClusterRoles and the grove admission policy. No pod is privileged. The namespace
+# is set on the provider instance, which the chart does not create (see the guide).
+# Installing with groves enabled creates cluster-scoped objects.
+groves:
+  enabled: false
+  # Install the ValidatingAdmissionPolicy orchard-grove-baseline and its binding. Set false
+  # when the cluster already has them (applied by an admin, or by another release). They
+  # are kept on uninstall.
+  createAdmissionPolicy: true
+  # Namespaces the chart sets up: RoleBindings and the plant pod NetworkPolicy. Optional;
+  # others can be set up by hand (see NOTES or the guide). Each entry:
+  #   - name: orchard-groves
+  namespaces: []
+  # Create the listed namespaces, with the labels orchard.org/groves=true and
+  # pod-security.kubernetes.io/enforce=privileged. They are kept on uninstall. Set false
+  # for namespaces that already exist, and label them yourself.
+  createNamespaces: true
+  networkPolicy:
+    # Ranges plant pods cannot reach, apart from DNS on port 53. Must cover the
+    # cluster's pod, Service and node addresses; [] blocks nothing.
+    blockedCIDRs:
+      - 10.0.0.0/8
+      - 172.16.0.0/12
+      - 192.168.0.0/16
+      - 100.64.0.0/10
+      - 169.254.0.0/16
+      - fc00::/7
+      - fe80::/10
+
 ingress:
   host: ""           # required
   className: ""

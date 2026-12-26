@@ -29,6 +29,11 @@ gateway:
     tag: example
   existingSecret: orchard-gateway-secrets
 
+groves:
+  enabled: false
+  namespaces:
+    - name: orchard-groves
+
 ingress:
   host: orchard.example.internal
   tls:

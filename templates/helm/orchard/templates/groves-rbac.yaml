@@ -1,0 +1,58 @@
+{{- /*
+Lets Trellis work in grove namespaces, and Gateway run commands in grove pods.
+The ClusterRoles grant nothing by themselves: a RoleBinding in a namespace does, one set
+for each of groves.namespaces (or made by hand, see NOTES). Never a ClusterRoleBinding.
+The rules are the calls the Kubernetes provider and Gateway make.
+*/ -}}
+{{- if eq (include "orchard.grovesEnabled" .) "true" }}
+{{- $exec := dict "apiGroups" (list "") "resources" (list "pods/exec") "verbs" (list "create" "get") }}
+{{- $pods := dict "apiGroups" (list "") "resources" (list "pods") "verbs" (list "create" "get" "list" "delete") }}
+{{- $claims := dict "apiGroups" (list "") "resources" (list "persistentvolumeclaims") "verbs" (list "create" "get" "update" "delete") }}
+{{- $events := dict "apiGroups" (list "") "resources" (list "events") "verbs" (list "list") }}
+{{- $namespaces := include "orchard.groveNamespaces" . | fromJsonArray }}
+{{- range $component := list "trellis" "gateway" }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ include "orchard.svcName" (dict "ctx" $ "component" $component) }}
+  labels:
+    {{- include "orchard.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $component }}
+automountServiceAccountToken: false
+{{- end }}{{- range $role := list
+      (dict "component" "trellis" "rules" (list $pods $claims $events $exec))
+      (dict "component" "gateway" "rules" (list $exec)) }}
+{{- $account := include "orchard.svcName" (dict "ctx" $ "component" $role.component) }}
+{{- $name := printf "%s-groves" $account }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "orchard.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $role.component }}
+rules:
+  {{- toYaml $role.rules | nindent 2 }}
+{{- range $namespace := $namespaces }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $name }}
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "orchard.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $role.component }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ $name }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $account }}
+    namespace: {{ $.Release.Namespace }}
+{{- end }}
+{{- end }}
+{{- end }}

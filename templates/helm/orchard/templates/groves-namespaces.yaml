@@ -1,0 +1,21 @@
+{{- /*
+The namespaces grove and plant pods run in. Pod Security cannot except one container, so
+they are at its privileged level and the admission policy, which selects them by
+orchard.org/groves, applies the baseline rules instead. Kept on uninstall: deleting a
+grove namespace would delete every grove's volume.
+*/ -}}
+{{- if and (eq (include "orchard.grovesEnabled" .) "true") .Values.groves.createNamespaces }}
+{{- range $namespace := include "orchard.groveNamespaces" . | fromJsonArray }}
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{ $namespace }}
+  annotations:
+    helm.sh/resource-policy: keep
+  labels:
+    {{- include "orchard.labels" $ | nindent 4 }}
+    orchard.org/groves: "true"
+    pod-security.kubernetes.io/enforce: privileged
+{{- end }}
+{{- end }}

@@ -37,6 +37,48 @@ app.kubernetes.io/component: {{ .component }}
 {{- end -}}
 
 {{/*
+"true" when Kubernetes groves are enabled; dig tolerates a null groves map. This grants
+privileges, so a non-boolean fails: the string "false" would otherwise enable them.
+*/}}
+{{- define "orchard.grovesEnabled" -}}
+{{- $enabled := dig "enabled" false (default dict .Values.groves) -}}
+{{- if not (kindIs "bool" $enabled) -}}
+{{- fail (printf "groves.enabled must be true or false, not a %s" (kindOf $enabled)) -}}
+{{- end -}}
+{{- if $enabled -}}true{{- end -}}
+{{- end -}}
+
+{{/*
+groves.namespaces, validated, as a JSON list of names. All of them must differ.
+*/}}
+{{- define "orchard.groveNamespaces" -}}
+{{- $entries := dig "namespaces" (list) .Values.groves -}}
+{{- if not (kindIs "slice" $entries) -}}
+{{- fail "groves.namespaces must be a list" -}}
+{{- end -}}
+{{- $out := list -}}
+{{- $seen := dict -}}
+{{- range $entry := $entries -}}
+{{- if not (kindIs "map" $entry) -}}
+{{- fail "each entry of groves.namespaces must be a map with a name" -}}
+{{- end -}}
+{{- $name := required "every entry of groves.namespaces needs a name" $entry.name -}}
+{{- if not (and (kindIs "string" $name) (regexMatch "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$" (toString $name))) -}}
+{{- fail (printf "groves.namespaces: %q is not a valid namespace name (1-63 of a-z, 0-9 and -, starting and ending with a letter or digit)" (toString $name)) -}}
+{{- end -}}
+{{- if eq $name $.Release.Namespace -}}
+{{- fail (printf "groves.namespaces: %s is the release namespace" $name) -}}
+{{- end -}}
+{{- if hasKey $seen $name -}}
+{{- fail (printf "groves.namespaces: %s is used more than once" $name) -}}
+{{- end -}}
+{{- $_ := set $seen $name true -}}
+{{- $out = append $out $name -}}
+{{- end -}}
+{{- toJson $out -}}
+{{- end -}}
+
+{{/*
 Fails the render when a required value is unset or malformed. Reads use dig so a
 null service or ingress map yields the required-value message, not a nil-pointer
 error. Keep the required list in sync with `paths` in tests/negative.sh; keys that have a
@@ -59,4 +101,23 @@ default in values.yaml are covered by the --set cases there.
 {{- $_ := required "fence.existingSecret is required" (dig "existingSecret" "" (default dict .Values.fence)) -}}
 {{- $_ := required "gateway.existingSecret is required" (dig "existingSecret" "" (default dict .Values.gateway)) -}}
 {{- $_ := required "trellis.knothole.storage is required" (dig "knothole" "storage" "" (default dict .Values.trellis)) -}}
+{{- if eq (include "orchard.grovesEnabled" .) "true" -}}
+{{- $_ := include "orchard.groveNamespaces" . -}}
+{{- range $key := list "createNamespaces" "createAdmissionPolicy" -}}
+{{- if not (kindIs "bool" (index $.Values.groves $key)) -}}
+{{- fail (printf "groves.%s must be true or false" $key) -}}
+{{- end -}}
+{{- end -}}
+{{- if not (kindIs "slice" (dig "networkPolicy" "blockedCIDRs" "unset" .Values.groves)) -}}
+{{- fail "groves.networkPolicy.blockedCIDRs must be a list" -}}
+{{- end -}}
+{{- /* Shape only: the API server still rejects a malformed IPv6 address. */ -}}
+{{- $v4 := "^((25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])\\.){3}(25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])/(3[0-2]|[12]?[0-9])$" -}}
+{{- $v6 := "^[0-9a-fA-F]*:[0-9a-fA-F:.]*/(12[0-8]|1[01][0-9]|[1-9]?[0-9])$" -}}
+{{- range $cidr := .Values.groves.networkPolicy.blockedCIDRs -}}
+{{- if not (or (regexMatch $v4 (toString $cidr)) (regexMatch $v6 (toString $cidr))) -}}
+{{- fail (printf "groves.networkPolicy.blockedCIDRs: %q is not a CIDR" (toString $cidr)) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
 {{- end -}}

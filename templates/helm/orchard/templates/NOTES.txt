@@ -20,3 +20,64 @@ Check Trellis and Fence health from your workstation:
   curl -fsS http://localhost:7779/auth/actuator/health
 
 Gateway SSH is exposed by Service {{ include "orchard.svcName" (dict "ctx" . "component" "gateway") }} ({{ .Values.gateway.service.type }}) on port {{ .Values.gateway.port }}.
+{{- if eq (include "orchard.grovesEnabled" .) "true" }}
+
+{{- $namespaces := include "orchard.groveNamespaces" . | fromJsonArray }}
+{{- $trellis := include "orchard.svcName" (dict "ctx" . "component" "trellis") }}
+{{- $gateway := include "orchard.svcName" (dict "ctx" . "component" "gateway") }}
+
+Kubernetes groves: the ClusterRoles {{ $trellis }}-groves and {{ $gateway }}-groves grant
+nothing until a RoleBinding uses them.
+{{- if .Values.groves.createAdmissionPolicy }}
+The chart installed the admission policy orchard-grove-baseline and its binding.
+{{- else }}
+
+The chart did not install the admission policy. A cluster admin must have applied
+files/grove-admission-policy.yaml (in the chart) before any namespace is labelled
+privileged: without it the namespace admits privileged pods.
+{{- end }}
+{{- if $namespaces }}
+The chart bound the roles in:
+{{- range $namespaces }}
+  {{ . }}
+{{- end }}
+{{- if not .Values.groves.createNamespaces }}
+
+The chart did not create these namespaces. Label each one, once the policy is applied:
+{{ range $namespaces }}
+  kubectl label namespace {{ . }} orchard.org/groves=true pod-security.kubernetes.io/enforce=privileged
+{{- end }}
+{{- end }}
+{{- else }}
+groves.namespaces is empty, so Orchard cannot use any namespace yet.
+{{- end }}
+
+To set up a namespace by hand (here my-groves; do not also list it in groves.namespaces),
+with the admission policy already applied:
+
+kubectl create namespace my-groves
+kubectl label namespace my-groves orchard.org/groves=true pod-security.kubernetes.io/enforce=privileged
+kubectl create rolebinding {{ $trellis }}-groves -n my-groves --clusterrole={{ $trellis }}-groves --serviceaccount={{ .Release.Namespace }}:{{ $trellis }}
+kubectl create rolebinding {{ $gateway }}-groves -n my-groves --clusterrole={{ $gateway }}-groves --serviceaccount={{ .Release.Namespace }}:{{ $gateway }}
+kubectl apply -f - <<'EOF'
+{{ include "orchard.plantPolicy" (dict "ctx" . "namespace" "my-groves" "labels" false) }}
+EOF
+
+Plant pods are restricted by a NetworkPolicy, which only a network plugin that enforces
+policies applies. On Ubuntu 23.10 or later nodes,
+sysctl kernel.apparmor_restrict_unprivileged_userns must be 0.
+
+You still add a provider instance for each namespace yourself:
+{{- if $namespaces }}
+{{ range $namespaces }}
+  trowel provider add kubernetes --name {{ . }} --namespace {{ . }}
+{{- end }}
+  trowel provider default {{ first $namespaces }}
+{{- else }}
+
+  trowel provider add kubernetes --name my-groves --namespace my-groves
+  trowel provider default my-groves
+{{- end }}
+
+If the cluster has no default StorageClass, also pass --storage-class <name> to provider add.
+{{- end }}

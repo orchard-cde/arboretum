@@ -65,6 +65,46 @@ override() {
 }
 
 override "database.url bad scheme" "must start with jdbc:postgresql://" "trellis: {database: {url: 'postgresql://db/orchard'}}"
+ns_override() { # ns_override <name> <expected message> <groves.namespaces>
+  override "$1" "$2" "groves: {enabled: true, namespaces: $3}"
+}
+ns_override "namespaces not a list" "groves.namespaces must be a list" "g"
+ns_override "entry not a map" "must be a map with a name" "[g]"
+ns_override "entry without name" "needs a name" "[{other: b}]"
+ns_override "namespace listed twice" "g is used more than once" "[{name: g}, {name: g}]"
+ns_override "groves in the release namespace" "default is the release namespace" "[{name: default}]"
+override "createNamespaces string" "groves.createNamespaces must be true or false" "groves: {enabled: true, createNamespaces: 'false'}"
+override "createAdmissionPolicy string" "groves.createAdmissionPolicy must be true or false" "groves: {enabled: true, createAdmissionPolicy: 'false'}"
+override "blockedCIDRs null" "blockedCIDRs must be a list" "groves: {enabled: true, namespaces: [], networkPolicy: {blockedCIDRs: null}}"
+long=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa # 63, the longest name
+bad_name="is not a valid namespace name"
+ns_override "namespace with capitals and underscore" "$bad_name" "[{name: Bad_NS}]"
+ns_override "namespace blank" "$bad_name" "[{name: '  '}]"
+ns_override "namespace with a trailing hyphen" "$bad_name" "[{name: g-}]"
+ns_override "namespace of 64 characters" "$bad_name" "[{name: a$long}]"
+ns_override "namespace not a string" "$bad_name" "[{name: 123}]"
+for c in nonsense 10.0.0.0 10.0.0.0/33 300.0.0.0/8 fc00::/129 cafe/8 8; do
+  override "blockedCIDRs entry $c" "is not a CIDR" "groves: {enabled: true, networkPolicy: {blockedCIDRs: ['10.0.0.0/8', $c]}}"
+done
+# Positive control: the edges of what validation accepts must still render.
+printf '%s\n' "groves: {enabled: true, namespaces: [{name: a-1}, {name: $long}], networkPolicy: {blockedCIDRs: ['0.0.0.0/0', '192.168.0.38/32', '::/0', '2001:DB8::1/128', '::ffff:10.0.0.0/104']}}" > "$tmp/override.yaml"
+if helm template orchard "$chart" -f "$chart/values.example.yaml" -f "$tmp/override.yaml" >/dev/null 2>"$tmp/err"; then
+  echo "ok   valid namespace names and CIDRs render"
+else
+  echo "valid namespace names and CIDRs: FAILED to render: $(cat "$tmp/err")"; fail=1
+fi
+# Enabling groves grants privileges, so only a real boolean may decide it. A string
+# "false" (as --set-string gives) is truthy to a template.
+for v in "'false'" "'true'" 0 1; do
+  override "groves.enabled=$v" "groves.enabled must be true or false" "groves: {enabled: $v}"
+done
+if helm template orchard "$chart" -f "$chart/values.example.yaml" --set-string groves.enabled=false >/dev/null 2>"$tmp/err"; then
+  echo "--set-string groves.enabled=false: SUCCEEDED (expected failure)"; fail=1
+elif ! grep -qF "groves.enabled must be true or false" "$tmp/err"; then
+  echo "--set-string groves.enabled=false: failed for the WRONG reason: $(cat "$tmp/err")"; fail=1
+else
+  echo "--set-string groves.enabled=false: FAILED AS EXPECTED"
+fi
 for svc in trellis canopy fence gateway; do
   override "$svc: null" "$svc.image.repository is required" "$svc: null"
 done

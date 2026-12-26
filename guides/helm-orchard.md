@@ -5,15 +5,18 @@ cluster with the chart at [`templates/helm/orchard/`](../templates/helm/orchard/
 
 ## Status
 
-- **Orchard publishes no registry images**, and the chart manages none:
-  `image.repository` and `image.tag` are required inputs for all four services, with no
-  defaults. The chart was installed once into a kind cluster with locally built v0.7.0
-  images; the OIDC discovery, authorize redirect, device flow, Trellis token validation
+- **Orchard publishes images to `ghcr.io/orchard-cde`** for amd64 and arm64:
+  `orchard-trellis`, `orchard-fence` and `orchard-gateway` with each Orchard release, and
+  `orchard-ui-backend` (Canopy) with each orchard-ui release, which is numbered separately.
+  The chart still has no image defaults: `image.repository` and `image.tag` are required
+  inputs for all four services. The chart was installed once into a kind cluster with
+  locally built v0.7.0 images, not the published ones; the OIDC discovery, authorize redirect, device flow, Trellis token validation
   and Canopy session endpoint were verified through the Ingress. TLS, the signing-key
   generator Job, native Trellis, Gateway SSH and groves were not. Beyond that install the
   chart is verified by rendering and assertions only
   (`sh templates/helm/orchard/tests/run-all.sh`). See Known open items for the limits.
-- The chart runs the control plane only and configures no provider. A v0.7.0 native
+- The chart runs the control plane only and configures no provider; see Kubernetes groves
+  for adding one. A v0.7.0 native
   Trellis image exits at startup in a pod (its QEMU startup runner is compiled in and
   cannot be disabled). A v0.7.0 jar-mode image starts with
   `ORCHARD_NURSERY_PROVIDER=container` supplied by the image. Orchard `main` after
@@ -27,7 +30,8 @@ cluster with the chart at [`templates/helm/orchard/`](../templates/helm/orchard/
 - A Kubernetes 1.35 cluster (the chart's `kubeVersion` floor) and an ingress
   controller. The chart renders an `Ingress`; it does not install a controller.
 - A PostgreSQL server reachable from the cluster. The chart does not deploy one.
-- Images for Trellis, Canopy, Fence and Gateway, built and hosted by you (see Status).
+- Images for Trellis, Canopy, Fence and Gateway: the published ones, or your own (see
+  Status).
 - Unless you provide the signing key yourself (see Fence signing key), an image that
   generates it.
 
@@ -230,6 +234,200 @@ The Ingress routes `/api` (prefix) to Trellis; `/auth/session` (exact) to Canopy
 `/auth` (prefix) to Fence; and `/` to Canopy. The exact match is what keeps
 `/auth/session` off Fence.
 
+## Kubernetes groves
+
+Optional, off by default. With it, Orchard runs each grove as a pod that is the dev
+container itself, in a namespace of the cluster that runs the control plane. Its image is
+built in the same namespace by a short-lived plant pod, with no registry. Which namespace
+is set on each Orchard provider instance; the chart can set namespaces up, or you can by
+hand.
+
+**Security.** No pod is privileged and none mounts a ServiceAccount token. A grove pod
+starts as root. The plant pod runs the repository's `Dockerfile` with rootless BuildKit,
+whose container has seccomp and AppArmor unconfined. Pod Security cannot except one
+container, so a grove namespace is at its `privileged` level and the admission policy
+`orchard-grove-baseline` applies the `baseline` rules to its pods instead, with that one
+exception. A namespace labelled `privileged` without the policy admits privileged pods.
+The chart adds no NetworkPolicy for grove pods, so they can reach the control plane's
+Services directly, bypassing the Ingress (see Known open items on forwarded-header trust
+and native Trellis authentication).
+
+Requirements:
+
+- Trellis and Gateway images built from an Orchard version with the unprivileged
+  Kubernetes provider (v0.8.0 and earlier do not have it).
+- Kubernetes 1.30 or later for the admission policy (the chart already requires 1.35).
+- A default StorageClass, or one named on the provider instance, whose volumes allow
+  `chown` as root and program execution.
+- An API server that serves the `v5.channel.k8s.io` exec protocol.
+- A network plugin that enforces NetworkPolicy; without one the plant pod policy does
+  nothing.
+- Nodes that allow unprivileged user namespaces. Ubuntu 23.10 and later restricts them
+  through AppArmor: if `sysctl kernel.apparmor_restrict_unprivileged_userns` prints `1`,
+  set it to `0`. BuildKit also needs user IDs up to 165535 on the node.
+- Network access from plant pods to the Git server, an apt mirror, an npm registry and
+  the image registries the devcontainer uses.
+
+Set, in your values file:
+
+```yaml
+groves:
+  enabled: true
+  namespaces:
+    - name: orchard-groves
+```
+
+| Key | Default | Notes |
+|---|---|---|
+| `groves.namespaces` | `[]` | namespaces the chart sets up; may be empty |
+| `groves.namespaces[].name` | required | grove pods, plant pods and volumes |
+| `groves.createNamespaces` | `true` | see below |
+| `groves.createAdmissionPolicy` | `true` | see Admission policy |
+| `groves.networkPolicy.blockedCIDRs` | private, shared and link-local ranges | what plant pods cannot reach |
+
+For each entry the chart creates the namespace with the labels `orchard.org/groves=true`
+and `pod-security.kubernetes.io/enforce=privileged`, the RoleBindings below and the plant
+pod NetworkPolicy. It keeps the namespace on `helm uninstall`. No namespace may appear
+twice in the list or be the release namespace. If a namespace already exists, set
+`groves.createNamespaces` to `false` and label it yourself, once the admission policy is
+applied:
+
+```bash
+kubectl label namespace orchard-groves orchard.org/groves=true pod-security.kubernetes.io/enforce=privileged
+```
+
+The policy then applies to every pod of that namespace, so do not use one that runs other
+workloads.
+
+Trellis and Gateway each get a ServiceAccount, with its token mounted in their pods. The
+chart renders these ClusterRoles (names for the release name `orchard`) and no
+ClusterRoleBinding, so they grant nothing outside the namespaces that bind them:
+
+| ClusterRole | Service | Bound in | Resources | Verbs |
+|---|---|---|---|---|
+| `orchard-trellis-groves` | Trellis | grove | `pods` | `create`, `get`, `list`, `delete` |
+| | | | `pods/exec` | `create`, `get` |
+| | | | `persistentvolumeclaims` | `create`, `get`, `update`, `delete` |
+| | | | `events` | `list` |
+| `orchard-gateway-groves` | Gateway | grove | `pods/exec` | `create`, `get` |
+
+ClusterRole names are cluster-wide: two releases with the same name cannot both enable
+groves in one cluster.
+
+### Admission policy
+
+The chart installs the ValidatingAdmissionPolicy `orchard-grove-baseline` and its binding,
+which selects namespaces labelled `orchard.org/groves=true`. Its source is
+[`files/grove-admission-policy.yaml`](../templates/helm/orchard/files/grove-admission-policy.yaml),
+a copy of orchard's `deploy/kubernetes/grove-admission-policy.yaml`;
+`sh templates/helm/orchard/tests/policy-drift.sh` compares it with orchard's `main`, or
+with a file given as its argument.
+
+Both objects are kept on `helm uninstall`, because the grove namespaces are kept. Their
+names are fixed, so a cluster has one copy: set `groves.createAdmissionPolicy` to `false`
+if an admin applied orchard's file, or another release installed the policy.
+
+### Without cluster-admin
+
+With `groves.enabled=true` the chart creates cluster-scoped objects (the admission policy
+and its binding, two ClusterRoles, the listed Namespaces) and RoleBindings in the grove
+namespaces. If you may not create those, have a cluster admin run the install and each
+upgrade. To show the admin what will be created:
+
+```bash
+helm template orchard templates/helm/orchard --namespace orchard --values my-values.yaml
+```
+
+An admin who wants to own the policy and the namespaces can set them up first, with the
+command below for the policy and the commands under A namespace set up by hand, and you
+then set `groves.createAdmissionPolicy=false`. The install still creates the ClusterRoles.
+
+```bash
+kubectl apply -f templates/helm/orchard/files/grove-admission-policy.yaml
+```
+
+### A namespace set up by hand
+
+These commands are for release `orchard` in namespace `orchard`; the post-install notes
+print them with your release's names and your `blockedCIDRs`. They set up `my-groves`.
+Apply the admission policy first. Do not also list the namespace in `groves.namespaces`:
+Helm refuses to take over objects it did not create.
+
+```bash
+kubectl create namespace my-groves
+kubectl label namespace my-groves orchard.org/groves=true pod-security.kubernetes.io/enforce=privileged
+kubectl create rolebinding orchard-trellis-groves -n my-groves --clusterrole=orchard-trellis-groves --serviceaccount=orchard:orchard-trellis
+kubectl create rolebinding orchard-gateway-groves -n my-groves --clusterrole=orchard-gateway-groves --serviceaccount=orchard:orchard-gateway
+kubectl apply -f - <<'EOF'
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: orchard-plant-pods
+  namespace: my-groves
+spec:
+  podSelector:
+    matchLabels:
+      orchard.org/role: plant
+  policyTypes: ["Ingress", "Egress"]
+  egress:
+    - ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+              - 100.64.0.0/10
+              - 169.254.0.0/16
+        - ipBlock:
+            cidr: "::/0"
+            except:
+              - fc00::/7
+              - fe80::/10
+EOF
+```
+
+### Plant pod network policy
+
+Orchard creates no NetworkPolicy; the chart adds one for plant pods, which run a
+repository's code. They accept no connections (Trellis reaches them through the API
+server's exec). They may send DNS queries (port 53, to any address) and connect to any
+address outside `groves.networkPolicy.blockedCIDRs`. The default list is the private ranges
+(`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`), `100.64.0.0/10`, `169.254.0.0/16`,
+`fc00::/7` and `fe80::/10`.
+
+Check that it covers your cluster's pod, Service and node addresses: a cluster that uses
+public ranges must add them. It also blocks a Git server, apt mirror, npm registry,
+image registry or proxy on a private address. To allow one, either add your own
+NetworkPolicy in the grove namespace with an egress rule for it (policies add up), or
+replace the list; a value replaces the whole list.
+
+### Provider instance
+
+After the install, add a provider instance for the namespace and make it the default. The chart does
+neither. Run these with `trowel` pointed at this deployment (`--server` or
+`ORCHARD_SERVER_URL`) and signed in:
+
+```bash
+trowel provider add kubernetes --name cluster --namespace orchard-groves
+trowel provider default cluster
+```
+
+Add `--storage-class REPLACE_WITH_STORAGE_CLASS` if the cluster has no default StorageClass.
+Leave `--kubeconfig` unset, so Trellis uses its pod's ServiceAccount. The namespace must
+be set up, by the chart or by hand: Trellis is refused anywhere else. Gateway takes no
+provider settings; it serves SSH to groves of this cluster with its own ServiceAccount.
+
+`helm uninstall` removes the ClusterRoles, ServiceAccounts and the RoleBindings and
+NetworkPolicies the chart made, not the admission policy and its binding, the namespaces,
+the grove pods and volumes in them, or anything made by hand. Clear groves before
+uninstalling.
+
 ## Install
 
 ```bash
@@ -313,4 +511,4 @@ by `gateway.service.type`.
   The generator Job has no writable path.
 - **Secret file modes.** Mounted Secret files are mode `0444`; a service that insists on
   stricter key-file permissions, such as an SSH host key, may reject them.
-- **Images.** None are published; the generator image is the owner's to supply.
+- **Generator image.** None is published; it is the owner's to supply.

@@ -19,7 +19,12 @@ spec:
       labels:
         {{- include "orchard.selectorLabels" (dict "ctx" . "component" "trellis") | nindent 8 }}
     spec:
+      {{- if eq (include "orchard.grovesEnabled" .) "true" }}
+      serviceAccountName: {{ include "orchard.svcName" (dict "ctx" . "component" "trellis") }}
+      automountServiceAccountToken: true
+      {{- else }}
       automountServiceAccountToken: false
+      {{- end }}
       {{- $psc := merge (dict "runAsNonRoot" true "seccompProfile" (dict "type" "RuntimeDefault")) (deepCopy (default dict .Values.trellis.podSecurityContext)) }}
       {{- if and (hasKey $psc "fsGroup") (not (hasKey $psc "fsGroupChangePolicy")) }}
       {{- $_ := set $psc "fsGroupChangePolicy" "OnRootMismatch" }}

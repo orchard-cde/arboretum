@@ -16,7 +16,7 @@ repo=$(cd "$here/../../../.." && pwd)
 failed=0
 names=""
 
-for t in render assert-env assert-routes signing-key negative guide-check; do
+for t in render assert-env assert-routes assert-policy signing-key negative guide-check; do
   set --
   [ "$t" = guide-check ] && set -- "$repo/guides/helm-orchard.md"
   if out=$(sh "$here/$t.sh" "$@" 2>&1); then
