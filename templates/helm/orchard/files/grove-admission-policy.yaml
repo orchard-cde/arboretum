@@ -1,7 +1,7 @@
 # The admission rules of a namespace Orchard plants groves in. A cluster admin applies this once per
 # cluster, then labels each grove namespace:
 #
-#   kubectl apply -f deploy/kubernetes/grove-admission-policy.yaml
+#   kubectl apply -f templates/helm/orchard/files/grove-admission-policy.yaml
 #   kubectl label namespace <name> orchard.org/groves=true pod-security.kubernetes.io/enforce=privileged
 #
 # Pod Security cannot grant one container an exception, so the namespace is at its 'privileged' level and

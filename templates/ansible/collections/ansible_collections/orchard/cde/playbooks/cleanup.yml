@@ -65,6 +65,12 @@
     - name: Detect sudo-rs and prefer classic sudo for become
       ansible.builtin.import_tasks: tasks/detect_sudo_rs.yml
 
+    - name: Refuse to delete an unsafe Orchard home
+      ansible.builtin.import_tasks: tasks/guard_orchard_home.yml
+      vars:
+        guard_path: "{{ orchard_home | default('/opt/orchard') }}"
+        guard_user_home: "{{ ansible_env.HOME }}"
+
   tasks:
     - name: Remove orchard-trellis systemd unit
       ansible.builtin.file:

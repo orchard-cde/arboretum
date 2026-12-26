@@ -1,0 +1,82 @@
+---
+# The macOS listen addresses. Renders the launch agent plist and the nginx vhost
+# to strings, so it runs unprivileged on any OS and changes nothing.
+- name: Test the loopback bindings
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  vars_files:
+    - ../roles/launchd_agent/defaults/main.yml
+    - ../roles/launchd_agent/vars/main.yml
+    - ../roles/proxy/defaults/main.yml
+  vars:
+    __proxy_http_port: 8000
+    svc_name: trellis
+    svc_exec: [/usr/bin/true]
+    svc_workdir: /tmp
+    orchard_home: /tmp/orchard
+    plist_template: ../roles/launchd_agent/templates/launch-agent.plist.j2
+    vhost_template: ../roles/proxy/templates/orchard-proxy.conf.j2
+    # The hosts the macOS task really passes, so dropping them fails the test.
+    darwin_listen_hosts: >-
+      {{ (lookup('ansible.builtin.file', '../roles/proxy/tasks/darwin.yml') | from_yaml
+          | selectattr('name', 'eq', 'Deploy Orchard proxy vhost') | first).vars.proxy_listen_hosts }}
+
+  tasks:
+    - name: Check that launch agents bind loopback
+      ansible.builtin.assert:
+        that:
+          - >-
+            lookup('ansible.builtin.template', plist_template)
+            is search('<key>SERVER_ADDRESS</key>\s*<string>127\.0\.0\.1</string>')
+
+    - name: Check that svc_env can override the address
+      ansible.builtin.assert:
+        that:
+          - >-
+            lookup('ansible.builtin.template', plist_template)
+            is search('<key>SERVER_ADDRESS</key>\s*<string>0\.0\.0\.0</string>')
+      vars:
+        svc_env:
+          SERVER_ADDRESS: 0.0.0.0
+
+    - name: Check that the macOS proxy listens on both loopbacks only
+      ansible.builtin.assert:
+        that:
+          - listens == ['listen 127.0.0.1:8000;', 'listen [::1]:8000;']
+      vars:
+        proxy_listen_hosts: "{{ darwin_listen_hosts }}"
+        listens: &listens >-
+          {{ lookup('ansible.builtin.template', vhost_template)
+             | regex_findall('listen [^;]*;') }}
+
+    - name: Check that the default still listens on all interfaces
+      ansible.builtin.assert:
+        that:
+          - listens == ['listen 80;']
+      vars:
+        __proxy_http_port: 80
+        listens: *listens
+
+    - name: Check that TLS listens follow the same hosts
+      ansible.builtin.assert:
+        that:
+          - >-
+            listens == ['listen 127.0.0.1:8000;', 'listen [::1]:8000;',
+                        'listen 127.0.0.1:443 ssl;', 'listen [::1]:443 ssl;']
+      vars:
+        proxy_listen_hosts: "{{ darwin_listen_hosts }}"
+        proxy_tls_cert: /tmp/cert.pem
+        proxy_tls_key: /tmp/key.pem
+        listens: *listens
+
+    - name: Check that default TLS still listens on all interfaces
+      ansible.builtin.assert:
+        that:
+          - listens == ['listen 80;', 'listen 443 ssl;']
+      vars:
+        __proxy_http_port: 80
+        proxy_tls_cert: /tmp/cert.pem
+        proxy_tls_key: /tmp/key.pem
+        listens: *listens

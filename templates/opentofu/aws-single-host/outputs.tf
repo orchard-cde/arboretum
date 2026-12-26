@@ -10,7 +10,7 @@ output "alb_dns_name" {
 
 output "app_url" {
   description = "URL to reach Orchard."
-  value       = var.record_name != null ? "https://${var.record_name}" : (var.certificate_arn != null ? "https://${aws_lb.this.dns_name}" : "http://${aws_lb.this.dns_name}")
+  value       = local.public_origin
 }
 
 output "rds_endpoint" {

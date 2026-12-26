@@ -4,10 +4,31 @@
   gather_facts: yes
   vars:
     trellis_nursery_provider: qemu
+  pre_tasks:
+    - name: Install the Trellis stub
+      ansible.builtin.copy:
+        src: trellis-stub.py
+        dest: /usr/local/bin/trellis-stub.py
+        mode: "0755"
+
+    - name: Install the Trellis stub unit
+      ansible.builtin.copy:
+        src: trellis-stub.service
+        dest: /etc/systemd/system/trellis-stub.service
+        mode: "0644"
+
+    - name: Start the Trellis stub
+      ansible.builtin.systemd:
+        name: trellis-stub
+        daemon_reload: yes
+        enabled: yes
+        state: started
   roles:
     - role: orchard.cde.common
     - role: orchard.cde.qemu
     - role: orchard.cde.fence
+    - role: orchard.cde.proxy
+    - role: orchard.cde.canopy
   handlers:
     # The qemu role notifies the trellis role's handler (they share a play in
     # playbooks/trellis.yml); trellis is not converged here.

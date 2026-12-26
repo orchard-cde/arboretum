@@ -1,36 +1,38 @@
 ---
-trellis:
-  hosts:
-    trellis-node-1:
-      ansible_host: 10.0.0.1
-      ansible_user: ubuntu
-canopy:
-  hosts:
-    canopy-node-1:
-      ansible_host: 10.0.0.2
-      ansible_user: ubuntu
-fence:
-  hosts:
-    fence-node-1:
-      ansible_host: 10.0.0.4
-      ansible_user: ubuntu
-proxy:
-  hosts:
-    proxy-node-1:
-      ansible_host: 10.0.0.3
-      ansible_user: ubuntu
-      # Backends default to 127.0.0.1, which only works when proxy shares a
-      # host with trellis/fence. Point them at the real nodes instead:
-      proxy_backends:
-        - name: trellis
-          path: /api/
-          upstream: "10.0.0.1:8080"
-        - name: fence
-          path: /auth/
-          upstream: "10.0.0.4:7779"
-orchard:
+all:
+  vars:
+    # Public address of the proxy node; the Fence issuer and redirect URI derive from it.
+    orchard_public_origin: http://10.0.0.3
   children:
-    trellis: {}
-    canopy: {}
-    fence: {}
-    proxy: {}
+    trellis:
+      hosts:
+        trellis-node-1:
+          ansible_host: 10.0.0.1
+          ansible_user: ubuntu
+    canopy:
+      hosts:
+        canopy-node-1:
+          ansible_host: 10.0.0.2
+          ansible_user: ubuntu
+          canopy_core_base_url: http://10.0.0.1:8080
+    fence:
+      hosts:
+        fence-node-1:
+          ansible_host: 10.0.0.4
+          ansible_user: ubuntu
+    proxy:
+      hosts:
+        proxy-node-1:
+          ansible_host: 10.0.0.3
+          ansible_user: ubuntu
+          # Upstreams default to 127.0.0.1, which only works when the proxy shares
+          # a host with the other services. Every route follows these three.
+          proxy_trellis_upstream: "10.0.0.1:8080"
+          proxy_canopy_upstream: "10.0.0.2:3000"
+          proxy_fence_upstream: "10.0.0.4:7779"
+    orchard:
+      children:
+        trellis: {}
+        canopy: {}
+        fence: {}
+        proxy: {}

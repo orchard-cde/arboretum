@@ -1,4 +1,4 @@
 ---
-launchd_agent_env: "{{ {'PATH': launchd_agent_path} | combine(svc_env) }}"
+launchd_agent_env: "{{ {'PATH': launchd_agent_path, 'SERVER_ADDRESS': '127.0.0.1'} | combine(svc_env) }}"
 launchd_agent_plist: "{{ ansible_env.HOME }}/Library/LaunchAgents/dev.orchard.{{ svc_name }}.plist"
 launchd_agent_target: "gui/{{ ansible_user_uid }}/dev.orchard.{{ svc_name }}"

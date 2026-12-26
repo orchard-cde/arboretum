@@ -64,3 +64,15 @@
     daemon_reload: yes
     enabled: yes
     state: started
+
+- name: Restart Canopy now if its binary or config changed
+  ansible.builtin.meta: flush_handlers
+
+# Canopy fetches Fence's discovery document through the proxy at startup; a wrong issuer fails here instead of crash-looping
+- name: Wait for Canopy health endpoint
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ canopy_port }}/actuator/health"
+  register: result
+  until: result.status == 200
+  retries: 12
+  delay: 5

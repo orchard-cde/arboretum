@@ -15,7 +15,7 @@ trellis:
   knothole:
     storage: 1Gi           # must not be empty
     storageClassName: ""   # default StorageClass when empty
-  podSecurityContext: {}   # merged into the pod securityContext, e.g. fsGroup
+  podSecurityContext: {runAsUser: 1000, runAsGroup: 1000}   # merged into the pod securityContext, e.g. fsGroup
 
 canopy:
   image:

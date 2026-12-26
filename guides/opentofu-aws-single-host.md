@@ -1,5 +1,8 @@
 # OpenTofu: AWS single-host
 
+> **Experimental, not fully tested.** Expect rough edges, and check the
+> [issues](https://github.com/orchard-cde/arboretum/issues) before you deploy.
+
 Stand up Orchard on AWS with a single OpenTofu apply: an internet-facing ALB,
 a single EC2 instance running Trellis + Canopy, and a managed RDS PostgreSQL
 database. This guide covers the module at
@@ -26,8 +29,9 @@ tofu apply -var-file=my.tfvars
 At minimum, edit `my.tfvars` to set:
 
 - `region` — the AWS region to deploy into.
-- `web_ingress_cidr` — the CIDR allowed to reach the ALB on 80/443. Restrict
-  this to your office, VPN, or known client CIDR; don't leave it wide open.
+- `web_ingress_cidr` — the CIDR allowed to reach the ALB over HTTP (port 80).
+  Restrict this to your office, VPN, or known client CIDR; don't leave it wide
+  open.
 
 When the apply finishes, open the `app_url` output in a browser. The
 instance takes a few minutes after `apply` completes to finish bootstrapping
@@ -57,6 +61,18 @@ RDS, not on the box) and `proxy_serve_ui=true` (nginx serves the Canopy UI at
 (`trellis_version`, default `v0.7.0`) and Canopy (`canopy_version`, default
 `v0.5.0`) from GitHub release tarballs.
 
+### Loopback alias (stopgap)
+
+Before the playbook runs, User Data appends `127.0.0.1 <public host>` to
+`/etc/hosts`. The public host is `record_name` when set, otherwise the ALB DNS
+name. The instance then resolves its own public hostname to the local nginx.
+Canopy fetches Fence's discovery document at startup, and the proxy check uses
+the same hostname, so both work without a round trip through the ALB or its
+security group. The alias is local to the instance; no DNS record changes.
+
+This is a stopgap. It goes away when
+[orchard-ui#191](https://github.com/orchard-cde/orchard-ui/issues/191) lands.
+
 ## Accessing the instance
 
 SSH is closed by design — there's no security group ingress for port 22.
@@ -72,12 +88,9 @@ Manager to work.
 
 ## Enabling HTTPS
 
-By default the ALB listens on HTTP only. To enable HTTPS:
-
-1. Create or import a certificate in [ACM](https://console.aws.amazon.com/acm/)
-   in the same region as your deployment.
-2. Set `certificate_arn` in your `.tfvars` to the certificate's ARN. This
-   adds an HTTPS `:443` listener and redirects `:80` to `:443`.
+The ALB listens on HTTP only. `certificate_arn` is rejected by variable
+validation until browser sign-in over TLS is supported end to end; progress
+is tracked in [arboretum issue #31](https://github.com/orchard-cde/arboretum/issues/31).
 
 Optionally, point a DNS name at the ALB automatically:
 
@@ -134,8 +147,12 @@ small wrapper module or root configuration that sets the backend, then
   tarballs are downloaded and installed without checksum verification.
 - **Single-AZ RDS.** The database is not Multi-AZ by default, so it has no
   automatic failover.
-- **HTTP-only unless `certificate_arn` is set.** Without a certificate, the
-  ALB serves plain HTTP.
+- **HTTP-only.** The ALB serves plain HTTP; `certificate_arn` is parked until
+  [#31](https://github.com/orchard-cde/arboretum/issues/31) lands.
+- **Auth is not an access control yet.** Until orchard #282 item 3 ships, a
+  Linux native-binary install accepts any bearer token on `/api/` and
+  standalone Fence signs in anyone who can reach the origin, so the network
+  boundary (`web_ingress_cidr`) is the only access control.
 - **The ALB is always-on.** It incurs cost for the lifetime of the
   deployment, independent of traffic.
 
@@ -150,7 +167,8 @@ For anything beyond a quick trial, consider:
   exposed as a variable — add it in your own fork if needed).
 - Tightening `web_ingress_cidr` to the smallest CIDR that covers your actual
   clients.
-- Setting `certificate_arn` so traffic to the ALB is encrypted.
+- TLS is not supported yet (#31); keep the ALB restricted with
+  `web_ingress_cidr`.
 
 ## Teardown
 

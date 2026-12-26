@@ -168,16 +168,82 @@ otherwise), `trellis.port` (8080),
 (`ClusterIP`), `ingress.className` (empty), `ingress.tls.secretName` (empty),
 `trellis.knothole.storage` (`1Gi`, PVC for Trellis's knothole vault and master key),
 `trellis.knothole.storageClassName` (empty, default class), `trellis.podSecurityContext`
-(empty; set `fsGroup` when the StorageClass does not make the volume writable by the
-image's user). Every service gets `SERVER_FORWARD_HEADERS_STRATEGY=framework`, so
-`X-Forwarded-*` headers from the Ingress are honoured.
+(`runAsUser: 1000`, `runAsGroup: 1000`; see the volume ownership paragraph below). Every
+service gets `SERVER_FORWARD_HEADERS_STRATEGY=framework`, so `X-Forwarded-*` headers from
+the Ingress are honoured.
 
 With `fsGroup` set, the chart also sets `fsGroupChangePolicy: OnRootMismatch` unless you
-set the policy yourself. Trellis requires its vault directory to be exactly `rwx------`
-and `master.key` exactly `rw-------`; kubelet's default policy, `Always`, adds group
-permissions to every file on each mount, so Trellis exits on the next restart. Set
+set the policy yourself. Trellis requires `/var/lib/orchard/knothole` (the directory holding
+`master.key`) and the `vault` directory inside it to be exactly `rwx------`, and `master.key`
+and every vault entry to be exactly `rw-------`. kubelet's default policy, `Always`, adds group
+permissions to every file on each mount, so Trellis rejects them after the next restart. Set
 `fsGroup` before the first install: changing it later triggers the recursive ownership
 change once.
+
+Trellis runs as uid 1000. Use `fsGroup: 1000` only for a new, empty volume that uid 1000
+cannot write. For an existing volume written as uid 10001, do not add `fsGroup`; change its
+owner instead. The steps below scale Trellis to zero, run a one-off root Job that mounts the
+knothole claim and changes its owner (modes unchanged), delete the Job, then upgrade.
+
+The commands assume the release name `orchard`; with another name, change the Deployment,
+claim and release names and the `instance` label to match.
+
+```bash
+NS=orchard
+# 1. Scale Trellis to zero.
+kubectl -n "$NS" scale deployment/orchard-trellis --replicas=0
+kubectl -n "$NS" wait --for=delete pod -l app.kubernetes.io/instance=orchard,app.kubernetes.io/component=trellis --timeout=5m
+# 2. Change the owner of the knothole volume from a one-off root Job.
+kubectl -n "$NS" apply -f - <<'EOF'
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: knothole-chown
+spec:
+  backoffLimit: 0
+  template:
+    spec:
+      restartPolicy: Never
+      securityContext:
+        runAsUser: 0
+      containers:
+        - name: chown
+          image: REPLACE_WITH_IMAGE_THAT_HAS_SH_AND_CHOWN
+          command: ["sh", "-c", "chown -R 1000:1000 /var/lib/orchard"]
+          volumeMounts:
+            - name: knothole
+              mountPath: /var/lib/orchard
+      volumes:
+        - name: knothole
+          persistentVolumeClaim:
+            claimName: orchard-trellis-knothole
+EOF
+# 3. Wait for the Job, then delete it and its pod before the upgrade reattaches the volume.
+#    If the values file sets trellis.podSecurityContext.fsGroup, remove it before running this.
+kubectl -n "$NS" wait --for=condition=complete job/knothole-chown --timeout=5m &&
+kubectl -n "$NS" delete job knothole-chown --cascade=foreground &&
+# 4. Upgrade.
+helm upgrade orchard REPLACE_WITH_CHART -n "$NS" -f REPLACE_WITH_VALUES_FILE
+```
+
+The chart rejects `trellis.replicas=0`, so step 1 scales the Deployment directly; the final
+`helm upgrade` restores the replica count from your values. If the `complete` wait fails or
+times out, the delete and the upgrade are skipped and Trellis stays at zero replicas: read the
+Job's logs with your usual tooling, then run the delete from step 3 before retrying.
+
+The namespace's Pod Security level must admit a root pod for the one-off step; do not loosen
+it cluster-wide to do so.
+
+If `fsGroup` was already applied to a volume that holds data, kubelet has added group
+permissions to the `knothole` directory, the vault and its entries, and `master.key`. Run the same four steps with one change: in step 2,
+replace the Job's `command` line with
+`command: ["sh", "-c", "chown -R 1000:1000 /var/lib/orchard && chmod 700 /var/lib/orchard/knothole /var/lib/orchard/knothole/vault && chmod 600 /var/lib/orchard/knothole/master.key && find /var/lib/orchard/knothole/vault -type f -exec chmod 600 {} +"]`,
+so both directories end up `rwx------` and `master.key` and the vault entries `rw-------`.
+Removing `fsGroup` from the values file is required in this case: if it stays, the next mount
+adds the group permissions back.
+
+Platforms that assign their own uids can set `trellis.podSecurityContext.runAsUser` and
+`runAsGroup` to `null`; the chart then omits both keys.
 
 `helm uninstall` leaves the knothole PVC in place (`helm.sh/resource-policy: keep`); a
 reinstall with the same release name and namespace adopts it, a different release name
@@ -319,9 +385,7 @@ groves in one cluster.
 The chart installs the ValidatingAdmissionPolicy `orchard-grove-baseline` and its binding,
 which selects namespaces labelled `orchard.org/groves=true`. Its source is
 [`files/grove-admission-policy.yaml`](../templates/helm/orchard/files/grove-admission-policy.yaml),
-a copy of orchard's `deploy/kubernetes/grove-admission-policy.yaml`;
-`sh templates/helm/orchard/tests/policy-drift.sh` compares it with orchard's `main`, or
-with a file given as its argument.
+which you can also apply by hand with `kubectl apply -f`.
 
 Both objects are kept on `helm uninstall`, because the grove namespaces are kept. Their
 names are fixed, so a cluster has one copy: set `groves.createAdmissionPolicy` to `false`

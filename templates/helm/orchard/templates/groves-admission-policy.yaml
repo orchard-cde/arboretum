@@ -1,7 +1,6 @@
 {{- /*
-files/grove-admission-policy.yaml is a byte-for-byte copy of orchard's
-deploy/kubernetes/grove-admission-policy.yaml: change it there, then copy it here
-(tests/policy-drift.sh compares the two). The only addition made here keeps both objects
+The policy is maintained in files/grove-admission-policy.yaml, which can also be applied
+by hand. The only addition made here keeps both objects
 on uninstall: the grove namespaces are kept too, at Pod Security privileged, and only this
 policy confines the pods in them.
 */ -}}

@@ -18,8 +18,13 @@ On WSL2, systemd must be enabled (`[boot] systemd=true` in `/etc/wsl.conf`).
 
 ```sh
 cd templates/ansible
-ansible-playbook collections/ansible_collections/orchard/cde/playbooks/site.yml
+ansible-playbook collections/ansible_collections/orchard/cde/playbooks/site.yml \
+  -e orchard_public_origin=http://<address browsers will use>
 ```
+
+`orchard_public_origin` is required for any browser not on the host itself: the
+default `http://localhost` makes Fence redirect a remote browser to its own
+machine and reject Canopy's callback.
 
 ## Variables
 
@@ -32,21 +37,28 @@ ansible-playbook collections/ansible_collections/orchard/cde/playbooks/site.yml
 | `trellis_db_password` | `CHANGEME` | Trellis database password |
 | `canopy_version` | `v0.5.0` | orchard-ui release tag for Canopy |
 | `canopy_port` | `3000` | Canopy UI port |
+| `canopy_fence_issuer_uri` | `{{ fence_issuer }}` | Issuer Canopy signs users in against; `""` turns browser sign-in off only together with `trellis_oauth2_enabled=false` (see Browser sign-in below) |
+| `canopy_fence_client_id` | `{{ fence_client_id }}` | Client ID Canopy presents to Fence. No secret is passed: Fence registers `orchard-ui` as a public client using PKCE |
+| `trellis_oauth2_enabled` | `true` | Validate bearer JWTs against the Fence issuer. Ignored by the Linux native release binary (see Browser sign-in below) |
+| `trellis_oauth2_issuer_uri` | `{{ fence_issuer }}` | Issuer Trellis validates JWTs against |
 | `canopy_core_base_url` | `http://127.0.0.1:8080` | Trellis core origin the Canopy BFF proxies `/api` to (origin only, no `/api` suffix) |
 | `fence_version` | `v0.7.0` | Orchard release tag for Fence (same release train as Trellis; bump together) |
 | `gateway_version` | `v0.7.0` | Orchard release tag for Gateway (same release train as Trellis; bump together) |
 | `fence_port` | `7779` | Fence authorization server port |
-| `fence_issuer` | `http://localhost/auth` | Public OIDC issuer URL (must match the proxy's `/auth/` prefix) |
-| `fence_client_id` | `orchard-ui` | OAuth2 client ID Canopy uses against Fence |
+| `orchard_public_origin` | `http://localhost` (Linux) / `http://localhost:8000` (macOS) | Address browsers and `trowel` use to reach the proxy; everything below derives from it. Set once under `all: vars:` on multi-host |
+| `fence_issuer` | `{{ orchard_public_origin }}/auth` | Public OIDC issuer URL (derived; the proxy serves Fence under its `/auth/` prefix) |
+| `fence_client_id` | `orchard-ui` | OAuth2 client ID Canopy uses against Fence (defined in the `common` role) |
 | `fence_client_secret` | `CHANGEME` | OAuth2 client secret for the `fence_client_id` client |
-| `fence_redirect_uri` | `http://localhost:3000/callback` | OAuth2 redirect URI registered for the Canopy client |
+| `fence_redirect_uri` | `{{ orchard_public_origin }}/login/oauth2/code/fence` | OAuth2 redirect URI registered for the Canopy client (derived) |
 | `fence_google_client_id` / `fence_google_client_secret` | `""` | Upstream Google OAuth2 credentials Fence uses to authenticate users. Left empty, Fence runs in standalone mode (see below) instead of failing to start |
 | `postgres_db_name` | `orchard` | PostgreSQL database name |
 | `postgres_db_user` | `orchard` | PostgreSQL user name |
 | `postgres_db_password` | `CHANGEME` | PostgreSQL user password |
 | `orchard_user` | `orchard` | System user for Orchard processes |
 | `orchard_home` | `/opt/orchard` | Installation directory |
-| `proxy_backends` | see below | List of `{name, path, upstream}` backend services fronted by the proxy |
+| `proxy_backends` | see below | List of `{name, path, upstream}` locations fronted by the proxy, with optional `strip_prefix` (drop the matched prefix before forwarding), `forwarded_prefix` (sent as `X-Forwarded-Prefix`) and `bearer_upstream` (upstream for requests carrying an `Authorization: Bearer` header) |
+| `proxy_trellis_upstream` / `proxy_canopy_upstream` / `proxy_fence_upstream` | `127.0.0.1:<port>` | Where the proxy reaches each service; every default route follows them, so a multi-host inventory overrides these three |
+| `proxy_ui_upstream` | `{{ proxy_canopy_upstream }}` | Upstream for `/` when `proxy_serve_ui` is true |
 | `proxy_tls_cert` / `proxy_tls_key` | `""` | Optional TLS cert/key paths for the proxy |
 | `orchard_group` | `orchard` (Linux) / login user's primary gid (macOS) | Group owning Orchard files |
 | `orchard_java_bin` | `""` → `java_home -v 25`, then `$JAVA_HOME` (macOS) | Java binary for Fence, Gateway, and jar-mode Trellis on macOS |
@@ -67,6 +79,26 @@ that forgets to set Google credentials will silently come up in standalone mode
 rather than failing loudly. Set both `fence_google_client_id` and
 `fence_google_client_secret` to disable it.
 
+**Browser sign-in:** Canopy redirects an unauthenticated browser to Fence at
+`<orchard_public_origin>/auth`; standalone Fence signs every user in as
+`dev@localhost`. The first authorization-code exchange of a new browser session
+can land on `/signin?error` once (orchard #281); reload to continue. Without a
+refresh token a session re-authenticates about every 5 minutes (orchard #282).
+The device flow (`trowel login`) lives at `<origin>/activate` and
+`<origin>/oauth2/device_verification`: Fence v0.7.0 advertises those paths
+without the `/auth` prefix (orchard #346), so the proxy carries two extra
+routes for them.
+
+Until orchard #282 item 3 ships, a Linux native-binary install accepts any
+bearer token on `/api/` and standalone Fence signs in anyone who can reach the
+origin, so the network boundary (`web_ingress_cidr`, a firewall) is the only
+access control.
+
+To turn sign-in off, set both `canopy_fence_issuer_uri=""` and
+`trellis_oauth2_enabled=false`. Turning off Canopy's sign-in alone sends token-less API
+calls to a jar-mode Trellis that still enforces tokens, so every `/api/` call
+returns 401.
+
 Override any variable with `--extra-vars`:
 
 ```sh
@@ -75,22 +107,35 @@ ansible-playbook ... --extra-vars "trellis_port=9090 trellis_version=v0.7.0"
 
 ## Reverse proxy
 
-A dedicated `proxy` role (nginx) provides a single public origin. It forwards
-`/api/` to Trellis and (when `proxy_serve_ui` is true) `/` to Canopy, so both
-the API and the UI answer on one address. The `/api/` prefix is **preserved**
-when forwarding — Trellis serves its controllers under `/api`, so the proxy
-must not strip it.
+A dedicated `proxy` role (nginx) provides a single public origin,
+`orchard_public_origin`. nginx picks an exact (`=`) match first, then the
+longest matching prefix, so the order of the list does not matter. Every
+location sends `Host $http_host` so Fence and Canopy see the public host:
 
-Canopy (`orchard-ui-backend`) is itself a BFF that can proxy `/api` to Trellis
-via `canopy_core_base_url`; in the single-host nginx layout the browser reaches
-Trellis through nginx directly, and `canopy_core_base_url` gives Canopy the
-Trellis origin for any direct access.
+| Location | Upstream | Notes |
+|---|---|---|
+| `= /api/health` | Trellis | Load balancer health check |
+| `= /api/auth/config` | Trellis | `trowel` reads the issuer here without a token |
+| `/api/` | Canopy | Browser sessions go through the Canopy BFF; requests with a bearer token go to Trellis instead (`bearer_upstream`). The `/api/` prefix is **preserved** |
+| `= /auth/session` | Canopy | Session check; the exact match wins over `/auth/` |
+| `= /oauth2/device_verification` | Fence | Device flow, prefixed with `/auth` upstream (orchard #346) |
+| `/activate` | Fence | Device flow pages, prefixed with `/auth` upstream (orchard #346) |
+| `/auth/` | Fence | OIDC issuer; the `/auth` prefix is stripped before forwarding |
+| `/` | `proxy_ui_upstream` | Canopy UI, only when `proxy_serve_ui` is true |
 
-On single-host deployments the proxy listens on `:80` and forwards to Trellis
-(`/api/`) and Canopy (`/`) on the same box. On multi-host deployments, override
-`proxy_backends` for the `proxy` group so its `upstream` entries point at the
-real backend hosts instead of `127.0.0.1` (see `inventory/multi-host.yml.example`),
-and set `canopy_core_base_url` to the Trellis address.
+The default routes reference `proxy_trellis_upstream`, `proxy_canopy_upstream`
+and `proxy_fence_upstream`; override those rather than `proxy_backends`, which
+replaces the whole list. After deploying, the role fetches
+`<fence_issuer>/.well-known/openid-configuration` through the proxy and asserts
+the issuer matches. `site.yml` runs trellis, fence, proxy, canopy, gateway in
+that order because Canopy fetches the same document at startup.
+
+On single-host deployments the proxy listens on `:80` and every upstream is on
+the same box. On multi-host deployments set `orchard_public_origin` under
+`all: vars:` to the proxy node's public address, set the three
+`proxy_*_upstream` variables for the `proxy` group to the real node addresses,
+and set `canopy_core_base_url` to the Trellis address (see
+`inventory/multi-host.yml.example`).
 
 ## Building from source (local testing)
 
@@ -142,11 +187,12 @@ role and point Trellis at the external endpoint:
 
 ### Single public origin (reverse proxy serves the UI)
 
-By default (`proxy_serve_ui: true`) nginx serves the Canopy UI at `/` and proxies
-`/api/` to Trellis — a single origin suitable for placing behind a load balancer.
-The `/` upstream assumes Canopy runs on the same host as the proxy (the default
-single-host layout). For a multi-host layout where the proxy node is separate
-from Canopy, set `proxy_serve_ui=false`.
+By default (`proxy_serve_ui: true`) nginx serves the Canopy UI at `/`, the API
+at `/api/` and Fence at `/auth/` — a single origin suitable for placing behind a
+load balancer. The `/` upstream follows `proxy_canopy_upstream`, Canopy on the
+proxy's own host by default. For a multi-host layout, point it at the Canopy
+node rather than setting `proxy_serve_ui=false`: sign-in needs the UI on the
+public origin.
 
 ### AWS nursery provider
 
@@ -174,7 +220,8 @@ template wires all of this automatically.
 ## Multi-host deployment
 
 1. Copy `inventory/multi-host.yml.example` to `inventory/multi-host.yml`
-2. Edit host addresses and groups
+2. Edit host addresses and groups, and set `orchard_public_origin` under
+   `all: vars:` to the proxy node's public address
 3. Run:
 
 ```sh

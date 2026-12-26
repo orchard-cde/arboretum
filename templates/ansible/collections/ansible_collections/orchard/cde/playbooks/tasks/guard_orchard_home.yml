@@ -1,0 +1,48 @@
+---
+# Fails when guard_path is unsafe to delete recursively as root. Also reads
+# guard_user_home, the home directory of the connecting user.
+- name: Check that the path to delete is absolute and written plainly
+  ansible.builtin.assert:
+    that:
+      # realpath prints one path per line, so a line break would hide part of one
+      - guard_path is not search('[\r\n]')
+      - guard_user_home is not search('[\r\n]')
+      - guard_path is match('/')
+      - guard_path is not search('//|/[.][.]?(/|$)')
+    fail_msg: >-
+      Refusing to delete '{{ guard_path }}': it must be an absolute path without
+      '//', '.', '..' or line breaks.
+    quiet: true
+
+- name: Resolve the path to delete and the user home
+  ansible.builtin.command:
+    argv: [realpath, -m, --, "{{ guard_path }}", "{{ guard_user_home }}"]
+  register: guard_realpath
+  changed_when: false
+  check_mode: false
+
+# The rules apply to the path as written and with symlinks followed: where /home
+# is a symlink, only the written form looks like a home directory.
+- name: Check that the path is not a system or home directory
+  ansible.builtin.assert:
+    that:
+      # / and anything directly under it
+      - guard_targets | select('match', '/[^/]*$') | list | length == 0
+      - guard_targets | select('match', '/(usr|etc|boot|dev|proc|sys|bin|sbin|lib|lib64)(/|$)') | list | length == 0
+      - guard_targets | intersect(['/var/lib', '/var/log']) | length == 0
+      - guard_targets | select('match', '/(home|Users)/[^/]+$') | list | length == 0
+      # equal to, or an ancestor of, the connecting user's or root's home
+      - >-
+        guard_homes | map('regex_replace', '$', '/')
+        | select('match', '(' ~ guard_targets | map('regex_escape') | join('|') ~ ')/')
+        | list | length == 0
+    fail_msg: >-
+      Refusing to delete '{{ guard_path }}' (resolves to
+      '{{ guard_realpath.stdout_lines[0] }}'): it is a system or home directory,
+      or contains one.
+    quiet: true
+  vars:
+    guard_targets:
+      - "{{ guard_path | regex_replace('(?<=.)/$', '') }}"
+      - "{{ guard_realpath.stdout_lines[0] }}"
+    guard_homes: ["{{ guard_user_home }}", "{{ guard_realpath.stdout_lines[1] }}", /root]

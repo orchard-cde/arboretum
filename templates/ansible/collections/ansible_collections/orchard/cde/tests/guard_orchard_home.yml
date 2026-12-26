@@ -1,0 +1,113 @@
+---
+# Cases for playbooks/tasks/guard_orchard_home.yml. Runs unprivileged and
+# deletes nothing; the temporary directory it creates is left behind.
+- name: Test the Orchard home deletion guard
+  hosts: localhost
+  connection: local
+  gather_facts: true
+  gather_subset: [min]
+  become: false
+
+  tasks:
+    - name: Create a temporary directory for the symlink cases
+      ansible.builtin.tempfile:
+        state: directory
+        prefix: orchard-guard-
+      register: guard_tmp
+
+    - name: Create a directory to stand in for a relocated user home
+      ansible.builtin.file:
+        path: "{{ guard_tmp.path }}/real/alice"
+        state: directory
+        mode: "0700"
+
+    - name: Create the symlinks under test
+      ansible.builtin.file:
+        src: "{{ item.src }}"
+        dest: "{{ guard_tmp.path }}/{{ item.name }}"
+        state: link
+      loop:
+        - { name: etc-link, src: /etc }
+        - { name: alice-link, src: "{{ guard_tmp.path }}/real/alice" }
+
+    # Stands in for a host where /home and /etc are symlinks, which cannot be
+    # set up without touching the real ones.
+    - name: Create the directory for a stub realpath
+      ansible.builtin.file:
+        path: "{{ guard_tmp.path }}/stub"
+        state: directory
+        mode: "0700"
+
+    - name: Create the stub realpath
+      ansible.builtin.copy:
+        dest: "{{ guard_tmp.path }}/stub/realpath"
+        mode: "0700"
+        content: |
+          #!/bin/sh
+          # Called as: realpath -m -- PATH...
+          shift 2
+          for p; do
+            p=${p%/}
+            case "$p" in
+              /home/*) p=/var$p ;;
+              /etc/*) p=/private$p ;;
+              /srv/stubbed/orchard) p=/etc ;;
+            esac
+            printf '%s\n' "$p"
+          done
+
+    - name: Check each case
+      ansible.builtin.include_tasks: guard_orchard_home_case.yml
+      loop_control:
+        loop_var: guard_case
+        label: "{{ guard_case.path }}"
+      loop:
+        - { path: "/", expect: refused }
+        - { path: "//", expect: refused }
+        - { path: "/etc", expect: refused }
+        - { path: "/opt", expect: refused }
+        - { path: "/usr/bin", expect: refused }
+        - { path: "/usr/sbin", expect: refused }
+        - { path: "/usr/local", expect: refused }
+        - { path: "/usr/local/orchard", expect: refused }
+        - { path: "/etc/nginx", expect: refused }
+        - { path: "/boot/efi", expect: refused }
+        - { path: "/dev/shm", expect: refused }
+        - { path: "/proc/sys", expect: refused }
+        - { path: "/sys/fs", expect: refused }
+        - { path: "/bin/orchard", expect: refused }
+        - { path: "/sbin/orchard", expect: refused }
+        - { path: "/lib/orchard", expect: refused }
+        - { path: "/lib64/orchard", expect: refused }
+        - { path: "/var/lib", expect: refused }
+        - { path: "/var/log", expect: refused }
+        - { path: "/opt//orchard", expect: refused }
+        - { path: "/srv/x/orchard//", expect: refused }
+        - { path: "/opt/./orchard", expect: refused }
+        - { path: "/opt/x/../orchard", expect: refused }
+        - { path: "/opt/orchard/../..", expect: refused }
+        - { path: "/root", expect: refused }
+        - { path: "/home", expect: refused }
+        - { path: "/home/other", expect: refused }
+        - { path: "/Users/other", expect: refused }
+        - { path: "{{ ansible_env.HOME }}", expect: refused }
+        - { path: "/srv/people/alice", home: /srv/people/alice, expect: refused }
+        - { path: "/srv/people", home: /srv/people/alice, expect: refused }
+        - { path: "{{ guard_tmp.path }}/real", home: "{{ guard_tmp.path }}/alice-link", expect: refused }
+        - { path: "{{ guard_tmp.path }}/etc-link", expect: refused }
+        - { path: "opt/orchard", expect: refused }
+        - { path: "", expect: refused }
+        - { path: "/srv/stubbed/orchard", stub: true, expect: refused }
+        - { path: "/home/other", stub: true, expect: refused }
+        - { path: "/home/other/", stub: true, expect: refused }
+        - { path: "/etc/nginx", stub: true, expect: refused }
+        - { path: "/opt/orchard\n", expect: refused }
+        - { path: "/opt/orchard\r", expect: refused }
+        - { path: "/opt/orchard\n/x", expect: refused }
+        - { path: "/opt/orchard", home: "/srv/people/alice\n", expect: refused }
+        - { path: "/opt/orchard", stub: true, expect: allowed }
+        - { path: "/opt/orchard", expect: allowed }
+        - { path: "/opt/orchard/", expect: allowed }
+        - { path: "/srv/x/orchard", expect: allowed }
+        - { path: "/srv/people/alice/orchard", home: /srv/people/alice, expect: allowed }
+        - { path: "/srv/people/al", home: /srv/people/alice, expect: allowed }

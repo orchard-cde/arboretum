@@ -258,6 +258,11 @@ psc=$(blk "$t" "securityContext:" 1)
 inb "trellis pod securityContext default" "$psc" "runAsNonRoot: true"
 lacks "trellis pod securityContext default" "$psc" "fsGroup"
 lacks "trellis pod securityContext default" "$psc" "fsGroupChangePolicy"
+inb "trellis pod securityContext default uid" "$psc" "runAsUser: 1000"
+inb "trellis pod securityContext default gid" "$psc" "runAsGroup: 1000"
+psc=$(render --set trellis.podSecurityContext.runAsUser=2000 | dep_doc /dev/stdin orchard-trellis | { d=$(cat); blk "$d" "securityContext:" 1; })
+inb "trellis pod securityContext runAsUser override" "$psc" "runAsUser: 2000"
+lacks "trellis pod securityContext runAsUser override" "$psc" "runAsUser: 1000"
 psc=$(render --set trellis.podSecurityContext.fsGroup=1000 | dep_doc /dev/stdin orchard-trellis | { d=$(cat); blk "$d" "securityContext:" 1; })
 inb "trellis pod securityContext fsGroup" "$psc" "fsGroup: 1000"
 inb "trellis pod securityContext fsGroup" "$psc" "fsGroupChangePolicy: OnRootMismatch"

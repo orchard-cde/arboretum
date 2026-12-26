@@ -8,6 +8,9 @@ locals {
     local.create_network ? aws_subnet.private[0].id : var.seedling_subnet_id
   ) : null
 
+  public_host   = var.record_name != null ? var.record_name : aws_lb.this.dns_name
+  public_origin = "http://${local.public_host}"
+
   name_prefix = var.name_prefix
 
   common_tags = merge(

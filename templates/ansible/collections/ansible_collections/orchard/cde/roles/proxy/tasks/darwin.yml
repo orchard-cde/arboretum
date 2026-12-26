@@ -35,6 +35,9 @@
     src: orchard-proxy.conf.j2
     dest: "{{ orchard_home }}/proxy/orchard-proxy.conf"
     mode: "0644"
+  vars:
+    # Both loopbacks, because browsers may resolve localhost to either.
+    proxy_listen_hosts: ["127.0.0.1", "[::1]"]
   notify: reload nginx
 
 - name: Deploy standalone nginx config
@@ -61,4 +64,15 @@
     host: 127.0.0.1
     port: "{{ proxy_http_port }}"
     timeout: 30
+  when: not ansible_check_mode
+
+- name: Verify the Fence issuer is reachable through the proxy
+  # A 404 here means the /auth prefix is being forwarded again.
+  ansible.builtin.uri:
+    url: "{{ fence_issuer }}/.well-known/openid-configuration"
+    return_content: yes
+  register: _proxy_issuer
+  until: _proxy_issuer.status == 200 and _proxy_issuer.json.issuer == fence_issuer
+  retries: 6
+  delay: 5
   when: not ansible_check_mode

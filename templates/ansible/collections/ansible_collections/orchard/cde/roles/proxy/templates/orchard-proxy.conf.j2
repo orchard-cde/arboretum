@@ -1,7 +1,29 @@
+{#
+  No trailing slash on proxy_pass is the rule: the full request URI is forwarded
+  so a backend's own path prefix (Trellis serves under /api) is preserved, and
+  percent-encoded characters (Next.js chunk paths with %5B%5D) are not decoded by
+  nginx and rejected by Tomcat. Only strip_prefix backends take a slash, to drop
+  the location prefix. $http_host keeps the port that $host drops, which Canopy
+  needs for its callback URL; Spring also drops the port from URLs it builds when
+  only X-Forwarded-Proto arrives, so Host and Port are forwarded alongside it.
+  The bearer if block inherits these proxy_set_header lines.
+#}
+{% macro proxy_headers() %}
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-Host $http_host;
+        proxy_set_header X-Forwarded-Port $server_port;
+{% endmacro %}
 server {
-    listen {{ proxy_http_port }};
+{% for host in proxy_listen_hosts or [''] %}
+    listen {{ host ~ ':' if host else '' }}{{ proxy_http_port }};
+{% endfor %}
 {% if proxy_tls_cert %}
-    listen {{ proxy_https_port }} ssl;
+{% for host in proxy_listen_hosts or [''] %}
+    listen {{ host ~ ':' if host else '' }}{{ proxy_https_port }} ssl;
+{% endfor %}
     ssl_certificate {{ proxy_tls_cert }};
     ssl_certificate_key {{ proxy_tls_key }};
 {% endif %}
@@ -9,27 +31,22 @@ server {
 
 {% for backend in proxy_backends %}
     location {{ backend.path }} {
-        # No trailing slash: forward the full request URI so the backend's own
-        # path prefix (e.g. Trellis serves its API under /api) is preserved.
-        proxy_pass http://{{ backend.upstream }};
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
+{% if backend.bearer_upstream is defined %}
+        if ($http_authorization ~* "^Bearer ") {
+            proxy_pass http://{{ backend.bearer_upstream }};
+        }
+{% endif %}
+        proxy_pass http://{{ backend.upstream }}{{ '/' if backend.strip_prefix | default(false) else '' }};
+{{ proxy_headers() -}}
+{% if backend.forwarded_prefix is defined %}
+        proxy_set_header X-Forwarded-Prefix {{ backend.forwarded_prefix }};
+{% endif %}
     }
 {% endfor %}
 {% if proxy_serve_ui %}
     location / {
-        # No trailing slash: forward the full request URI unmodified so percent-encoded
-        # characters (e.g. Next.js chunk paths with %5B%5D for [id] segments) are
-        # not decoded by nginx and rejected by Tomcat's URI validation.
-        proxy_pass http://127.0.0.1:{{ canopy_port }};
-        # ⚠ Keep this in sync with the backends block above — the same
-        # no-trailing-slash rule applies here for the same reason.
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_pass http://{{ proxy_ui_upstream }};
+{{ proxy_headers() -}}
     }
 {% endif %}
 }

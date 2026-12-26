@@ -50,8 +50,12 @@ Provide the secret to the playbook via the `gateway_oauth2_client_secret` Ansibl
 Gateway is deployed via the Ansible playbook in the arboretum templates collection. It runs as a systemd service alongside Trellis, Canopy, and Fence.
 
 ```bash
-ansible-playbook templates/ansible/collections/ansible_collections/orchard/cde/playbooks/site.yml
+ansible-playbook templates/ansible/collections/ansible_collections/orchard/cde/playbooks/site.yml \
+  -e orchard_public_origin=http://your-orchard-host
 ```
+
+`orchard_public_origin` is required for any browser not on the host itself; see
+the collection README's Quick start for why.
 
 The playbook will:
 1. Create the gateway directory (`/opt/orchard/gateway`)

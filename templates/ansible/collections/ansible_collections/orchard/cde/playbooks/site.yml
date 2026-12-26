@@ -1,6 +1,7 @@
 ---
 - ansible.builtin.import_playbook: trellis.yml
-- ansible.builtin.import_playbook: canopy.yml
 - ansible.builtin.import_playbook: fence.yml
-- ansible.builtin.import_playbook: gateway.yml
 - ansible.builtin.import_playbook: proxy.yml
+# Canopy fetches Fence's discovery document through the proxy at startup
+- ansible.builtin.import_playbook: canopy.yml
+- ansible.builtin.import_playbook: gateway.yml

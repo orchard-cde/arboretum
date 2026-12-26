@@ -15,20 +15,20 @@ template must be usable **by hand**, with no CLI required.
 | Concern | Where it lives instead |
 |---|---|
 | Building the container images templates pull | a separate concern in the [`orchard-cde/orchard`](https://github.com/orchard-cde/orchard) project (which component owns it is TBD) |
-| The bootstrap CLI orchestrator that *runs* templates | `lumberjack` (future — not built yet) |
+| The optional repository-grouping service | `lumberjack` (not built yet) |
 | App / engine / UI source | the feature repos (`orchard`, `orchard-ui`, …) |
 | Live deployment / infrastructure state | not tracked here at all — templates describe *how* to deploy, not *what* is deployed |
 | Secrets of any kind | a secrets manager |
 
 The guardrail: arboretum tells a user **how to deploy**; it never *holds* a live
 deployment, never *builds* what it deploys, and (for now) never *automates* the
-deploy. Each of those is a different repo.
+deploy.
 
 ## Scope — what belongs here
 
 | Belongs | Does not belong |
 |---|---|
-| Deployment templates (OpenTofu, Helm, shell bootstrap) | Image builds, the orchestrator CLI, app source |
+| Deployment templates (OpenTofu, Helm, shell bootstrap) | Image builds, app source |
 | One deploy guide per template | Live deployment / infra state, secrets |
 | Root `README.md` routing users to the right template | |
 | Example / sample config (non-secret, placeholders only) | |
@@ -69,5 +69,5 @@ Orchard uses orchard / gardening terminology throughout (Grove, Seedling, Fruit,
 Trellis, Nursery, …). Rather than duplicate it, see the canonical table in
 [`orchard-cde/orchard/AGENTS.md`](https://github.com/orchard-cde/orchard/blob/main/AGENTS.md).
 Names relevant here: **Trellis** (the Spring Boot server that templates deploy),
-**Lumberjack** (the future CLI that will run these templates), **Arboretum**
+**Lumberjack** (the optional repository-grouping service), **Arboretum**
 (this repo).
