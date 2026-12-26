@@ -181,20 +181,15 @@ change once.
 
 Trellis runs as uid 1000. Use `fsGroup: 1000` only for a new, empty volume that uid 1000
 cannot write. For an existing volume written as uid 10001, do not add `fsGroup`; change its
-owner instead. Scale Trellis to zero, run a one-off root pod that mounts the knothole claim
-and runs `chown -R 1000:1000` on it (modes unchanged), delete the pod, then upgrade:
+owner instead. The steps below scale Trellis to zero, run a one-off root Job that mounts the
+knothole claim and changes its owner (modes unchanged), delete the Job, then upgrade.
 
 ```bash
 NS=orchard
-kubectl -n "$NS" apply -f - <<'EOF'
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: orchard-trellis
-spec:
-  replicas: 0
-EOF
+# 1. Scale Trellis to zero.
+kubectl -n "$NS" scale deployment/orchard-trellis --replicas=0
 kubectl -n "$NS" wait --for=delete pod -l app.kubernetes.io/instance=orchard,app.kubernetes.io/component=trellis --timeout=5m
+# 2. Change the owner of the knothole volume from a one-off root Job.
 kubectl -n "$NS" apply -f - <<'EOF'
 apiVersion: batch/v1
 kind: Job
@@ -202,7 +197,6 @@ metadata:
   name: knothole-chown
 spec:
   backoffLimit: 0
-  ttlSecondsAfterFinished: 300
   template:
     spec:
       restartPolicy: Never
@@ -220,23 +214,28 @@ spec:
           persistentVolumeClaim:
             claimName: orchard-trellis-knothole
 EOF
+# 3. Wait for the Job, then delete it and its pod before the upgrade reattaches the volume.
 kubectl -n "$NS" wait --for=condition=complete job/knothole-chown --timeout=5m
-kubectl -n "$NS" wait --for=delete pod -l job-name=knothole-chown --timeout=5m
+kubectl -n "$NS" delete job knothole-chown --cascade=foreground
+# 4. If the values file sets trellis.podSecurityContext.fsGroup, remove it first, then upgrade.
 helm upgrade orchard REPLACE_WITH_CHART -n "$NS" -f REPLACE_WITH_VALUES_FILE
 ```
 
-The chart rejects `trellis.replicas=0`, so the first step scales the Deployment directly; the
-final `helm upgrade` restores the replica count from your values. The Job deletes itself five
-minutes after it finishes. If the `complete` wait times out, the
-Job failed; read its logs with your usual tooling before retrying.
+The chart rejects `trellis.replicas=0`, so step 1 scales the Deployment directly; the final
+`helm upgrade` restores the replica count from your values. If the `complete` wait times out,
+the Job failed: read its logs with your usual tooling, then run the delete from step 3 before
+retrying.
 
 The namespace's Pod Security level must admit a root pod for the one-off step; do not loosen
 it cluster-wide to do so.
 
 If `fsGroup` was already applied to a volume that holds data, kubelet has added group
-permissions to the vault and `master.key`. Replace the `command` line in the pod with
-`chown -R 1000:1000 /var/lib/orchard && chmod 700 /var/lib/orchard/knothole/vault && chmod 600 /var/lib/orchard/knothole/master.key`,
-so the vault directory is exactly `rwx------` and `master.key` exactly `rw-------`.
+permissions to the vault and `master.key`. Run the same four steps with one change: in step 2,
+replace the Job's `command` line with
+`command: ["sh", "-c", "chown -R 1000:1000 /var/lib/orchard && chmod 700 /var/lib/orchard/knothole/vault && chmod 600 /var/lib/orchard/knothole/master.key"]`,
+so the vault directory ends up exactly `rwx------` and `master.key` exactly `rw-------`. Step 4
+is not optional in this case: if `fsGroup` stays in the values file, the next mount adds the
+group permissions back.
 
 Platforms that assign their own uids can set `trellis.podSecurityContext.runAsUser` and
 `runAsGroup` to `null`; the chart then omits both keys.

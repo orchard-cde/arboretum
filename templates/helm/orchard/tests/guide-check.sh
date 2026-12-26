@@ -1,8 +1,9 @@
 #!/bin/sh
 # Checks the commands shown in a guide.
 #   - Every line with "kubectl <word>" must use a verb on the allowlist: get, wait,
-#     port-forward, apply, "create secret", "create namespace", "create rolebinding"
-#     or "label namespace". Leading flags (-n NS, --namespace NS) are skipped.
+#     port-forward, apply, scale, delete, "create secret", "create namespace",
+#     "create rolebinding" or "label namespace". Leading flags (-n NS, --namespace NS)
+#     are skipped.
 #   - Every flag on a "helm" line (continuation lines joined) must appear in
 #     `helm upgrade --help`.
 # Covers command and flag names only, not arguments or whether the commands succeed.
@@ -45,7 +46,7 @@ pairs=$(awk '
 
 for p in $(printf '%s\n' "$pairs" | tr ' ' '_'); do
   case "$p" in
-    get|wait|port-forward|apply|create_secret|create_namespace|create_rolebinding|label_namespace) echo "ok   kubectl $(printf '%s' "$p" | tr '_' ' ')" ;;
+    get|wait|port-forward|apply|scale|delete|create_secret|create_namespace|create_rolebinding|label_namespace) echo "ok   kubectl $(printf '%s' "$p" | tr '_' ' ')" ;;
     *) echo "FAIL kubectl $(printf '%s' "$p" | tr '_' ' ') is not on the allowlist"; fail=1 ;;
   esac
 done
