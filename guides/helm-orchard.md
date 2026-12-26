@@ -168,9 +168,11 @@ otherwise), `trellis.port` (8080),
 (`ClusterIP`), `ingress.className` (empty), `ingress.tls.secretName` (empty),
 `trellis.knothole.storage` (`1Gi`, PVC for Trellis's knothole vault and master key),
 `trellis.knothole.storageClassName` (empty, default class), `trellis.podSecurityContext`
-(empty; set `fsGroup` when the StorageClass does not make the volume writable by the
-image's user). Every service gets `SERVER_FORWARD_HEADERS_STRATEGY=framework`, so
-`X-Forwarded-*` headers from the Ingress are honoured.
+(`runAsUser: 1000`, `runAsGroup: 1000`; Trellis runs as uid 1000. If the volume is not
+writable by uid 1000, also set `fsGroup: 1000`; a volume written as uid 10001 needs its
+owner changed to 1000 with its modes kept). Every service gets
+`SERVER_FORWARD_HEADERS_STRATEGY=framework`, so `X-Forwarded-*` headers from the Ingress are
+honoured.
 
 With `fsGroup` set, the chart also sets `fsGroupChangePolicy: OnRootMismatch` unless you
 set the policy yourself. Trellis requires its vault directory to be exactly `rwx------`
