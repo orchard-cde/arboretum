@@ -6,7 +6,7 @@
   when: ansible_system == 'Linux'
 
 - name: reload nginx (launchd)
-  ansible.builtin.command: launchctl kickstart -k gui/{{ ansible_user_uid }}/dev.orchard.proxy
+  ansible.builtin.command: launchctl kickstart -k gui/{{ ansible_user_uid }}/org.orchard.proxy
   listen: reload nginx
   changed_when: true
   when: ansible_system == 'Darwin'

@@ -8,6 +8,17 @@
     - "{{ ansible_env.HOME }}/Library/LaunchAgents"
     - "{{ orchard_home }}/logs"
 
+- name: Stop the legacy dev.orchard launchd agent for {{ svc_name }}
+  ansible.builtin.command: launchctl bootout {{ launchd_agent_legacy_target }}
+  register: _launchd_agent_legacy_bootout
+  changed_when: _launchd_agent_legacy_bootout.rc == 0
+  failed_when: false
+
+- name: Remove the legacy dev.orchard plist for {{ svc_name }}
+  ansible.builtin.file:
+    path: "{{ launchd_agent_legacy_plist }}"
+    state: absent
+
 - name: Render launchd agent for {{ svc_name }}
   ansible.builtin.template:
     src: launch-agent.plist.j2
