@@ -73,11 +73,6 @@ same logs directory.
 Agents start at every login (`RunAtLoad`). Stop one without removing anything
 with `launchctl bootout gui/$(id -u)/org.orchard.<service>`.
 
-Earlier installs used `dev.orchard.<service>` labels. Re-running the playbook
-stops those agents and deletes their plists before it installs the
-`org.orchard.*` ones, so the two sets never run side by side. If you remove
-the stack with `cleanup.yml`, it clears both sets.
-
 ## Remove
 
 ```sh
