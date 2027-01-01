@@ -19,13 +19,27 @@
       Set orchard_cleanup_allow_outside_home=true to permit a path outside home.
 
 - name: Unload Orchard launchd agents
-  ansible.builtin.command: launchctl bootout gui/{{ ansible_user_uid }}/dev.orchard.{{ item }}
+  ansible.builtin.command: launchctl bootout gui/{{ ansible_user_uid }}/org.orchard.{{ item }}
   loop: [trellis, canopy, fence, gateway, proxy]
   register: _cleanup_bootout
   changed_when: _cleanup_bootout.rc == 0
   failed_when: false
 
 - name: Remove Orchard launchd agent plists
+  ansible.builtin.file:
+    path: "{{ ansible_env.HOME }}/Library/LaunchAgents/org.orchard.{{ item }}.plist"
+    state: absent
+  loop: [trellis, canopy, fence, gateway, proxy]
+
+# Installs from before the org.orchard rename used dev.orchard labels.
+- name: Unload legacy dev.orchard launchd agents
+  ansible.builtin.command: launchctl bootout gui/{{ ansible_user_uid }}/dev.orchard.{{ item }}
+  loop: [trellis, canopy, fence, gateway, proxy]
+  register: _cleanup_legacy_bootout
+  changed_when: _cleanup_legacy_bootout.rc == 0
+  failed_when: false
+
+- name: Remove legacy dev.orchard launchd agent plists
   ansible.builtin.file:
     path: "{{ ansible_env.HOME }}/Library/LaunchAgents/dev.orchard.{{ item }}.plist"
     state: absent

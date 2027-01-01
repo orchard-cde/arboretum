@@ -7,7 +7,7 @@
   when: ansible_system == 'Linux'
 
 - name: restart orchard-canopy (launchd)
-  ansible.builtin.command: launchctl kickstart -k gui/{{ ansible_user_uid }}/dev.orchard.canopy
+  ansible.builtin.command: launchctl kickstart -k gui/{{ ansible_user_uid }}/org.orchard.canopy
   listen: restart orchard-canopy
   changed_when: true
   when: ansible_system == 'Darwin'

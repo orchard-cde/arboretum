@@ -2,7 +2,7 @@
 
 Runs the full Orchard stack — PostgreSQL, Trellis, Canopy, Fence, Gateway, and
 an nginx proxy — on your own Apple Silicon Mac, as your login user, managed by
-launchd LaunchAgents (`dev.orchard.*`). For a lighter, Postgres-free setup use
+launchd LaunchAgents (`org.orchard.*`). For a lighter, Postgres-free setup use
 `trowel dev-server` from the orchard repo instead; the two cannot run at the
 same time (both use port 8081).
 
@@ -65,13 +65,18 @@ may land on `/signin?error` once (orchard #281); reload. Sign-in uses
 the origin `http://localhost:8000`, so open that address rather than `127.0.0.1`.
 Files live in `~/Library/Orchard`, logs in
 `~/Library/Orchard/logs/<service>.log`, agents in
-`~/Library/LaunchAgents/dev.orchard.<service>.plist` (mode 0600 — they hold
-the service secrets). `launchctl print gui/$(id -u)/dev.orchard.trellis` shows
+`~/Library/LaunchAgents/org.orchard.<service>.plist` (mode 0600 — they hold
+the service secrets). `launchctl print gui/$(id -u)/org.orchard.trellis` shows
 a service's state. nginx writes `proxy-error.log` and `proxy-access.log` in the
 same logs directory.
 
 Agents start at every login (`RunAtLoad`). Stop one without removing anything
-with `launchctl bootout gui/$(id -u)/dev.orchard.<service>`.
+with `launchctl bootout gui/$(id -u)/org.orchard.<service>`.
+
+Earlier installs used `dev.orchard.<service>` labels. Re-running the playbook
+stops those agents and deletes their plists before it installs the
+`org.orchard.*` ones, so the two sets never run side by side. If you remove
+the stack with `cleanup.yml`, it clears both sets.
 
 ## Remove
 
