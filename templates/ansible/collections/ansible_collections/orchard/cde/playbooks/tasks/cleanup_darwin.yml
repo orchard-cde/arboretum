@@ -31,7 +31,6 @@
     state: absent
   loop: [trellis, canopy, fence, gateway, proxy]
 
-# Installs from before the org.orchard rename used dev.orchard labels.
 - name: Unload legacy dev.orchard launchd agents
   ansible.builtin.command: launchctl bootout gui/{{ ansible_user_uid }}/dev.orchard.{{ item }}
   loop: [trellis, canopy, fence, gateway, proxy]

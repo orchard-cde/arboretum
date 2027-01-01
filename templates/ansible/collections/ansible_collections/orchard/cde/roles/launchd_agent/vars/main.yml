@@ -2,6 +2,5 @@
 launchd_agent_env: "{{ {'PATH': launchd_agent_path, 'SERVER_ADDRESS': '127.0.0.1'} | combine(svc_env) }}"
 launchd_agent_plist: "{{ ansible_env.HOME }}/Library/LaunchAgents/org.orchard.{{ svc_name }}.plist"
 launchd_agent_target: "gui/{{ ansible_user_uid }}/org.orchard.{{ svc_name }}"
-# Labels used before the org.orchard rename; retired before the new agent is installed.
 launchd_agent_legacy_plist: "{{ ansible_env.HOME }}/Library/LaunchAgents/dev.orchard.{{ svc_name }}.plist"
 launchd_agent_legacy_target: "gui/{{ ansible_user_uid }}/dev.orchard.{{ svc_name }}"
